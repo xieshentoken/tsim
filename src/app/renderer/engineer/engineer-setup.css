@@ -1,0 +1,10 @@
+.engineer-setup { display:grid; gap:12px; margin:14px 0; }
+.engineer-setup h3,.engineer-setup p { margin:0; }
+.engineer-setup fieldset { border:1px solid var(--border,#ddd); border-radius:8px; display:grid; gap:12px; padding:12px; min-width:0; }
+.engineer-setup label { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; }
+.engineer-setup input:not([type=checkbox]),.engineer-setup select { width:100%; min-width:0; padding:6px; border:1px solid var(--border,#ddd); border-radius:4px; color:inherit; background:var(--surface,#fff); }
+.engineer-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+.engineer-component-list { display:grid; max-height:330px; overflow:auto; gap:8px; }
+.engineer-component { display:grid; gap:4px; border-bottom:1px solid var(--border,#ddd); padding-bottom:8px; }
+.engineer-component small { opacity:.75; overflow-wrap:anywhere; }
+.engineer-setup .row { flex-wrap:wrap; }

@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.0-rc.2",
+  "platform": "darwin",
+  "arch": "arm64",
+  "regressionGroups": [
+    "exchange-schemas",
+    "acceleration-data",
+    "acceleration-identity",
+    "startup-lifecycle",
+    "run-convergence",
+    "topology-validation",
+    "topology-conversation",
+    "kpi-history",
+    "acceleration-benchmark",
+    "mesh-return",
+    "msh-ascii",
+    "boundary-tet-refinement",
+    "topology-model",
+    "topology-persistence",
+    "acceleration-models-python",
+    "acceleration-models-worker"
+  ],
+  "coreChecks": 134,
+  "gatesPassed": [
+    "typecheck",
+    "registryTypecheck",
+    "core",
+    "desktopWorkflow",
+    "cadMeshPrecision",
+    "protectedVolumes",
+    "registryMaterials",
+    "remoteAndSolverExport",
+    "cloudImportAndExport",
+    "macOSBuild",
+    "piRegistration",
+    "electronCncConfirmationAndStepViewer",
+    "standaloneCadWorker"
+  ],
+  "pinFin35": {
+    "distinctStepCandidates": 3,
+    "manufacturingAndReadback": true,
+    "fieldSnapshots": 5,
+    "fidelity": "depth-averaged-2d"
+  },
+  "desktopPi": {
+    "engine": "Electron; local deterministic model provider, native numerical and CAD workers",
+    "cancelAndChangePressureBeforeStart": true,
+    "unattendedOriginalChatNotification": true,
+    "notificationCountAfterReopen": 1,
+    "openedStepSha256": "079b25daa7af5c11137e36d0fc2ab33ac1f42eaf3a38d65fb47eededff2c3325"
+  },
+  "legacy61": {
+    "cells": 120096,
+    "regions": 2,
+    "newSolverStarts": 0,
+    "frozenSourceChecksPassed": true
+  },
+  "hotStartTutorial02": {
+    "status": "passed",
+    "fieldAgreement": {
+      "temperatureMaxAbsK": 0.049664599999971415,
+      "velocityRelativeL2": 1.956167456309825e-07,
+      "pressureMaxAbsPa": 0.00010000000474974513
+    }
+  },
+  "serialTutorial02CPU": {
+    "freshAndSameMeshPairs": 3,
+    "scope": "6100 cells, single CPU core, same-mesh history, no mesh reuse",
+    "result": {
+      "accepted": true,
+      "reasons": [],
+      "comparablePairs": 3,
+      "medianFreshMs": 14604.281167000001,
+      "medianAcceleratedMs": 7908.174083000002,
+      "speedup": 1.8467323826867252,
+      "savedMsPerSolve": 6696.107083999999,
+      "trainingMs": 0,
+      "historyBootstrapMs": 14848.767333,
+      "totalUpfrontMs": 14848.767333,
+      "breakEvenSolves": 3,
+      "trainingBreakEvenSolves": 0,
+      "pairs": [
+        {
+          "pair": 0,
+          "comparable": true,
+          "temperatureDifferenceK": 0,
+          "pressureDifferencePercent": 0,
+          "speedup": 1.7595440005419902,
+          "reasons": []
+        },
+        {
+          "pair": 1,
+          "comparable": true,
+          "temperatureDifferenceK": 0,
+          "pressureDifferencePercent": 0,
+          "speedup": 1.8467323826867252,
+          "reasons": []
+        },
+        {
+          "pair": 2,
+          "comparable": true,
+          "temperatureDifferenceK": 0,
+          "pressureDifferencePercent": 0,
+          "speedup": 1.818766574643431,
+          "reasons": []
+        }
+      ]
+    }
+  },
+  "pinFin61ThreeDimensional": {
+    "status": "completed",
+    "validationId": "9b7622a1a5da4666b08d0dd1ddf2f56c",
+    "numericalProfile": "steady-cht-accurate-enthalpy-v1",
+    "acceptance": {
+      "minimumImprovementK": 0.5,
+      "comparisonUncertaintyK": null,
+      "maxPressureDropPa": 300,
+      "maxMassImbalancePercent": 0.1,
+      "maxEnergyImbalancePercent": 1,
+      "maxResidual": 0.0001,
+      "allowedWarnings": []
+    },
+    "bestCandidateId": null,
+    "cases": [
+      {
+        "case": "baseline",
+        "state": "verified",
+        "cells": 121149,
+        "strictMeshPassed": true,
+        "commonFaceCounts": [
+          13572
+        ],
+        "verifiedPorts": 2,
+        "iterations": 834,
+        "residuals": {
+          "plate/h": 8.349231291816253e-05,
+          "coolant/Ux": 1.7054721709632417e-08,
+          "coolant/Uy": 1.120359525565406e-08,
+          "coolant/Uz": 2.2147896591981315e-08,
+          "coolant/h": 3.1476990771509513e-06,
+          "coolant/p_rgh": 2.0040316433497465e-07
+        },
+        "values": {
+          "maxSurfaceC": 36.03718606095896,
+          "avgSurfaceC": 33.58770601093198,
+          "pressureDropPa": 256.34857763920445,
+          "massImbalancePercent": 4.740258043025785e-10,
+          "energyImbalancePercent": 0.001239044051856464
+        },
+        "verdict": null,
+        "verified": true,
+        "reasons": []
+      },
+      {
+        "case": "candidate",
+        "state": "verified",
+        "cells": 112000,
+        "strictMeshPassed": true,
+        "commonFaceCounts": [
+          8208
+        ],
+        "verifiedPorts": 2,
+        "iterations": 3285,
+        "residuals": {
+          "plate/h": 9.952060260269628e-05,
+          "coolant/Ux": 1.8673781535488047e-07,
+          "coolant/Uy": 2.2961782464580104e-07,
+          "coolant/Uz": 2.648415099725536e-07,
+          "coolant/h": 2.740077071872664e-07,
+          "coolant/p_rgh": 3.043379493912672e-06
+        },
+        "values": {
+          "maxSurfaceC": 40.725945658762726,
+          "avgSurfaceC": 38.42854923696257,
+          "pressureDropPa": 268.94134839077014,
+          "massImbalancePercent": 1.4407225931784134e-06,
+          "energyImbalancePercent": 0.0006981563521010568
+        },
+        "verdict": "inconclusive",
+        "verified": true,
+        "reasons": []
+      }
+    ]
+  },
+  "notTested": [
+    "GPU / TorchScript production inference",
+    "MPI acceleration performance",
+    "grid-independence uncertainty for the pin-fin comparison"
+  ]
+}

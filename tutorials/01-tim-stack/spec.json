@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "0.1",
+  "title": "Tutorial 1: chip, TIM and copper spreader (100 W)",
+  "scale": "device",
+  "runtime": { "distribution": "esi", "version": "v2512" },
+  "geometry": {
+    "kind": "layeredStack",
+    "footprintMm": { "x": 20, "y": 20 },
+    "layers": [
+      { "id": "chip", "material": "silicon", "thicknessMm": 0.5 },
+      { "id": "tim", "material": "bnTim", "thicknessMm": 0.2 },
+      { "id": "spreader", "material": "copper", "thicknessMm": 2.0 }
+    ]
+  },
+  "materials": {
+    "silicon": {
+      "kind": "solid", "name": "Silicon", "densityKgPerM3": 2330, "specificHeatJPerKgK": 705,
+      "conductivity": { "kind": "isotropic", "wPerMK": 148 },
+      "source": { "kind": "library", "libraryId": "silicon" }
+    },
+    "bnTim": {
+      "kind": "solid", "name": "BN-filled TIM", "densityKgPerM3": 2000, "specificHeatJPerKgK": 1000,
+      "conductivity": { "kind": "isotropic", "wPerMK": 4.2 },
+      "source": { "kind": "measured", "method": "laser flash + DSC" }
+    },
+    "copper": {
+      "kind": "solid", "name": "Copper C110", "densityKgPerM3": 8940, "specificHeatJPerKgK": 385,
+      "conductivity": { "kind": "isotropic", "wPerMK": 388 },
+      "source": { "kind": "library", "libraryId": "copper-c110" }
+    }
+  },
+  "heatSources": [],
+  "boundaries": [
+    { "id": "chipPower", "where": { "kind": "faceGroup", "id": "bottom" }, "condition": { "kind": "heatFlux", "wPerM2": 250000 } },
+    { "id": "coldPlate", "where": { "kind": "faceGroup", "id": "top" }, "condition": { "kind": "fixedTemperature", "temperatureC": 40 } },
+    { "id": "insulated", "where": { "kind": "faceGroup", "id": "sides" }, "condition": { "kind": "adiabatic" } }
+  ],
+  "interfaces": [
+    { "between": ["chip", "tim"], "resistance": { "kind": "contactResistance", "m2KPerW": 5e-6 } },
+    { "between": ["tim", "spreader"], "resistance": { "kind": "contactResistance", "m2KPerW": 5e-6 } }
+  ],
+  "physics": {
+    "time": { "kind": "steady" },
+    "flowRegime": "auto",
+    "gravity": { "kind": "off" },
+    "radiation": "none",
+    "initialTemperatureC": 40
+  },
+  "mesh": { "mesher": "auto", "resolution": "medium", "maxCells": 100000, "boundaryLayers": false },
+  "outputs": { "metrics": ["maxTemperature", "thermalResistance"], "probes": [] },
+  "assumptions": [
+    { "path": "/interfaces/0/resistance", "source": "default", "rationale": "Typical contact resistance for a pad under moderate pressure." },
+    { "path": "/interfaces/1/resistance", "source": "default", "rationale": "Typical contact resistance for a pad under moderate pressure." }
+  ]
+}

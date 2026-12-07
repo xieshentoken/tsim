@@ -1,0 +1,104 @@
+{
+  "title": "GaN power stage · welded insert",
+  "material": {
+    "name": "diacu",
+    "matrix": {
+      "name": "copper (sintered matrix, assumed)",
+      "conductivityWPerMK": 390,
+      "ctePpmK": 17,
+      "bulkModulusGPa": 140,
+      "densityKgM3": 8960,
+      "specificHeatJPerKgK": 385
+    },
+    "filler": {
+      "name": "synthetic diamond particles (assumed)",
+      "conductivityWPerMK": 1500,
+      "ctePpmK": 1,
+      "bulkModulusGPa": 442,
+      "densityKgM3": 3520,
+      "specificHeatJPerKgK": 509
+    },
+    "particleDiameterUm": 100,
+    "interfaceConductanceWPerM2K": 50000000,
+    "phiMax": 0.65,
+    "points": []
+  },
+  "design": {
+    "name": "gan-welded-insert",
+    "plate": {
+      "lengthMm": 40,
+      "widthMm": 30,
+      "thicknessMm": 2
+    },
+    "dies": [
+      {
+        "id": "gan1",
+        "powerW": 120,
+        "rectMm": [
+          8,
+          10,
+          12,
+          14
+        ],
+        "hotspots": [
+          {
+            "xMm": 10,
+            "yMm": 12.5,
+            "sigmaMm": 0.6,
+            "fraction": 0.4
+          }
+        ]
+      },
+      {
+        "id": "gan2",
+        "powerW": 120,
+        "rectMm": [
+          18,
+          10,
+          22,
+          14
+        ]
+      },
+      {
+        "id": "drv",
+        "powerW": 25,
+        "rectMm": [
+          29,
+          20,
+          35,
+          26
+        ]
+      }
+    ],
+    "cooling": [
+      {
+        "face": "bottom",
+        "hWPerM2K": 20000,
+        "ambientC": 40
+      }
+    ],
+    "law": "diacu",
+    "budget": {
+      "meanPhi": 0.15
+    },
+    "grades": [
+      0,
+      0.4,
+      0.5,
+      0.6,
+      0.65
+    ],
+    "process": "inserts",
+    "inserts": {
+      "groups": [
+        [
+          "gan1",
+          "gan2"
+        ],
+        [
+          "drv"
+        ]
+      ]
+    }
+  }
+}

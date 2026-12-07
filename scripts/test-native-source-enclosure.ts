@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {resolve,join} from 'node:path';
+import {homeLayout,childEnv} from '../src/platform/home.ts';
+import {appCadEnvironment} from '../src/engine/cad/runtime.ts';
+import {appNumericEnvironment} from '../src/engine/topology/runtime.ts';
+import {validateInterfaceProposal} from '../src/app/shared/interface-repair.ts';
+const root=resolve(import.meta.dirname,'..'),h=homeLayout(process.env.THERMAL_HOME??join(root,'.thermal-home'));
+const native={method:'native-four-half-prism-enclosure' as const,maxDepth:0};
+const proposal={operation:'junction' as const,parameters:{method:'two-solid-source-ownership' as const,sourceProof:native,owner:'a',meshSizeMm:.1,window:{regions:['a','b'] as [string,string],minMm:[-1,-1,-1] as [number,number,number],maxMm:[1,1,1] as [number,number,number]},witnesses:[{expectedRegion:'air',pointMm:[2,0,0] as [number,number,number]}]}};
+validateInterfaceProposal(proposal);
+assert.throws(()=>validateInterfaceProposal({...proposal,parameters:{...proposal.parameters,method:'exact'}}),/half-prism/);
+assert.throws(()=>validateInterfaceProposal({...proposal,parameters:{...proposal.parameters,sourceProof:{...native,maxDepth:4}}}),/Invalid local/);
+const output=execFileSync(join(h.runtime,'python/bin/python3'),['-I','-B',join(root,'scripts/dev/native-source-enclosure-check.py'),join(root,'src/engine/cad')],{env:appNumericEnvironment(h,appCadEnvironment(h,childEnv(h))),encoding:'utf8',timeout:240000});
+assert.equal(JSON.parse(output.trim()).passed,true);console.log(output.trim());

@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { assessMeshOptions, assessResources, effectiveMemoryBudget } from "../../src/engine/resource-assessment.ts";
+
+export async function checkPreflight(page, capture, record, fixture) {
+	const calls = () => page.evaluate(() => window.__thermalQA.calls());
+	const emit = (name, payload) => page.evaluate(({ name, payload }) => window.__thermalQA.trigger(name, payload), { name, payload });
+	const draft = page.getByRole("textbox", { name: "Message the assistant", exact: true });
+	await draft.fill("Keep the original physical requirements.");
+	const initialCalls = await calls();
+	const initialTitle = await page.locator(".workspace-title h1").textContent();
+	const budget = effectiveMemoryBudget({ totalGB: 32, reservedGB: 4, localModelGB: 6, localModelSource: "Offline UI fixture" });
+	const report = structuredClone(fixture.mesh.report);
+	report.memoryBudgetGB = budget.budgetGB;
+	report.options = [{ ...report.options[0], id: "too-large", label: "Tetrahedra · coarse", memoryGB: 259.4, fits: false, recommended: false }];
+	report.options[0].resourceAssessment = assessResources({ ...report.options[0], budget, isCad: true, timingSource: "not measured (fixture)" });
+	report.resourceAssessment = assessMeshOptions({ budget, isCad: true, timingSource: "not measured (fixture)", options: report.options });
+	await emit("mesh", { id: "preflight-memory", summary: "A large CAD assembly exceeds the current allocation.", report });
+	const mesh = page.getByRole("dialog", { name: "Choose the mesh", exact: true });
+	await mesh.waitFor();
+	const scope = mesh.getByRole("region", { name: "Resource estimate scope" });
+	assert.match(await scope.textContent(), /Solver estimates only/);
+	assert.equal(await scope.locator('[data-state="unknown"]').count(), 3);
+	assert.match(await scope.textContent(), /32 GB physical memory − 4 GB reserve − 6 GB observed local models/);
+	assert.match(await scope.textContent(), /releasing it alone is insufficient/);
+	assert.match(await scope.textContent(), /Symmetry, periodicity and fully developed flow must be justified/);
+	await mesh.getByText("Estimate basis and limitations", { exact: true }).click();
+	assert.match(await scope.textContent(), /not confidence intervals/);
+	assert.ok(await mesh.getByRole("radio").isDisabled());
+	assert.ok(await mesh.getByRole("button", { name: "Use this mesh", exact: true }).isDisabled());
+	await capture("preflight-scope.png");
+	await page.setViewportSize({ width: 680, height: 530 });
+	await mesh.locator(".mesh-choice-scroll").evaluate(e => e.scrollTop = e.scrollHeight);
+	const back = mesh.getByRole("button", { name: "Back to setup", exact: true });
+	const backBox = await back.boundingBox();
+	const diagnose = mesh.getByRole("button", { name: "Diagnose alternatives", exact: true });
+	const diagnoseBox = await diagnose.boundingBox();
+	assert.ok(backBox.y >= 0 && backBox.y + backBox.height <= 530);
+	assert.ok(diagnoseBox.y >= 0 && diagnoseBox.y + diagnoseBox.height <= 530);
+	assert.equal(await mesh.evaluate(e => e.scrollWidth <= e.clientWidth), true);
+	await capture("preflight-compact.png");
+	await diagnose.click(); await mesh.waitFor({ state: "hidden" });
+	const decision = (await calls()).filter(c => c.name === "respondMesh").at(-1).args;
+	assert.equal(decision[0], "preflight-memory");
+	assert.equal(decision[1].cancelled, true);
+	assert.equal(decision[1].returnToSetup, undefined);
+	assert.match(decision[1].feedback, /bounded read-only diagnostics/);
+	assert.match(decision[1].feedback, /do not change the setup, generate a mesh, start a solver/);
+	assert.equal(decision[1].optionId, undefined);
+	await page.setViewportSize({ width: 1440, height: 868 });
+	assert.equal(await draft.inputValue(), "Keep the original physical requirements.");
+	assert.equal(await page.locator(".workspace-title h1").textContent(), initialTitle);
+	record("resource scope marks three unknown stages, explains model-aware allocation and conditional alternatives; compact controls send only explicit diagnostic feedback");
+
+	const unavailable = structuredClone(report);
+	unavailable.options[0].available = false;
+	unavailable.options[0].reason = "This geometry has no supported mesh path.";
+	unavailable.resourceAssessment = assessMeshOptions({ budget, isCad: true, options: unavailable.options });
+	await emit("mesh", { id: "preflight-unsupported", summary: "Unsupported geometry fixture", report: unavailable });
+	await mesh.waitFor();
+	assert.match(await mesh.getByRole("status").textContent(), /No supported mesh option/);
+	assert.match(await scope.textContent(), /Inspect geometry and supported mesh paths/);
+	await page.keyboard.press("Escape"); await mesh.waitFor({ state: "hidden" });
+	assert.deepEqual((await calls()).filter(c => c.name === "respondMesh").at(-1).args, ["preflight-unsupported", { cancelled: true, returnToSetup: true }]);
+	record("unsupported geometry has distinct guidance; Escape remains a stop-and-return decision with no mesh approval");
+
+	const spec = structuredClone(fixture.spec);
+	spec.geometry = { kind: "cad", file: "cad/fixture.step", bodies: [{ id: "plate", cadName: "plate", role: "solid", material: "copper" }] };
+	spec.heatSources = [{ id: "internal-heater", body: "plate", powerW: 12 }];
+	spec.boundaries = [
+		{ id: "density-heater", where: { kind: "bodyFace", body: "plate", side: "xMin" }, condition: { kind: "heatFlux", wPerM2: 250000 } },
+		{ id: "surface-heater", where: { kind: "bodyFace", body: "plate", side: "zMin", description: "selected bottom surface" }, condition: { kind: "surfacePower", powerW: 500 } },
+	];
+	await emit("review", { id: "preflight-loads", spec, summary: "Check the heat-load locations and units before confirming." });
+	const review = page.getByRole("dialog", { name: "Review simulation setup", exact: true });
+	await review.waitFor();
+	const loads = review.getByRole("region", { name: "Heat loads" });
+	assert.match(await loads.textContent(), /12 W total body heat.*Target: plate\. Generated throughout the body volume/);
+	assert.match(await loads.textContent(), /250000 W\/m² heat flux.*plate · xMin/);
+	assert.match(await loads.textContent(), /Q = 500 W total surface power.*plate · zMin/);
+	assert.match(await loads.textContent(), /CAD surface area pending mesh verification.*never its bounding box/);
+	await capture("preflight-heat-loads.png");
+	await page.keyboard.press("Escape");
+	assert.ok(await review.isVisible(), "Escape must not approve setup review");
+	await review.getByRole("button", { name: "Ask for changes", exact: true }).click();
+	await review.getByPlaceholder("What should change?", { exact: true }).fill("Keep all values and verify the selected surface area first.");
+	await review.getByRole("button", { name: "Send changes", exact: true }).click();
+	await review.waitFor({ state: "hidden" });
+	const changes = (await calls()).slice(initialCalls.length);
+	assert.equal(changes.filter(c => ["prompt", "startTutorial", "openRun"].includes(c.name)).length, 0);
+	assert.ok(changes.filter(c => c.name === "respondReview").every(c => c.args[1].confirmed === false));
+	assert.ok(changes.filter(c => c.name === "respondMesh").every(c => c.args[1].cancelled === true));
+	assert.equal(await draft.inputValue(), "Keep the original physical requirements.");
+	record("review distinguishes body W, surface Q and W/m² with targets; CAD area stays pending; no test action approves or starts a case");
+}

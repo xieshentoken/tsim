@@ -1,0 +1,94 @@
+{
+  "title": "Compact plate · rectangular and round dies",
+  "material": {
+    "name": "diacu",
+    "matrix": {
+      "name": "copper (sintered matrix, assumed)",
+      "conductivityWPerMK": 390,
+      "ctePpmK": 17,
+      "bulkModulusGPa": 140,
+      "densityKgM3": 8960,
+      "specificHeatJPerKgK": 385
+    },
+    "filler": {
+      "name": "synthetic diamond particles (assumed)",
+      "conductivityWPerMK": 1400,
+      "ctePpmK": 1,
+      "bulkModulusGPa": 442,
+      "densityKgM3": 3520,
+      "specificHeatJPerKgK": 509
+    },
+    "particleDiameterUm": 100,
+    "interfaceConductanceWPerM2K": 30000000,
+    "phiMax": 0.65,
+    "points": [
+      {
+        "phi": 0.6,
+        "kWPerMK": 620,
+        "source": "Illustrative v4 benchmark material point"
+      }
+    ]
+  },
+  "design": {
+    "name": "compact-welded-inserts",
+    "plate": {
+      "lengthMm": 20,
+      "widthMm": 16,
+      "thicknessMm": 1.5
+    },
+    "dies": [
+      {
+        "id": "a",
+        "powerW": 60,
+        "rectMm": [
+          4,
+          5,
+          8,
+          9
+        ]
+      },
+      {
+        "id": "b",
+        "powerW": 30,
+        "circleMm": [
+          14.5,
+          8,
+          1.8
+        ],
+        "hotspots": [
+          {
+            "xMm": 14.5,
+            "yMm": 8.5,
+            "sigmaMm": 0.5,
+            "fraction": 0.3
+          }
+        ]
+      }
+    ],
+    "cooling": [
+      {
+        "face": "bottom",
+        "hWPerM2K": 15000,
+        "ambientC": 30
+      }
+    ],
+    "law": "diacu",
+    "process": "inserts",
+    "budget": {
+      "meanPhi": 0.2
+    },
+    "grades": [
+      0,
+      0.3,
+      0.5,
+      0.65
+    ],
+    "resolution": "coarse",
+    "maxIterations": 25,
+    "inserts": {
+      "gapMm": 1,
+      "edgeMarginMm": 0.8,
+      "cornerRadiusMm": 0.8
+    }
+  }
+}

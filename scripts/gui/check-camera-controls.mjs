@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { selectProjectTab } from "./check-project-navigation.mjs";
+
+export async function checkCameraControls(page,app,capture,record){
+	const button=name=>page.getByRole('button',{name,exact:true});
+	const drag=async()=>{const rect=await page.locator('.viewer-canvas').boundingBox();assert.ok(rect);const x=rect.x+rect.width*.48,y=rect.y+rect.height*.5;await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+55,y+30,{steps:8});await page.mouse.up();};
+	const readCamera=async()=>{
+		const count=await page.evaluate(async()=>(await window.__thermalQA.calls()).filter(c=>c.name==='saveContourView').length);
+		await button('Save view').click();
+		await page.waitForFunction(async n=>(await window.__thermalQA.calls()).filter(c=>c.name==='saveContourView').length>n,count);
+		await page.getByText('View saved for this result.',{exact:true}).waitFor();
+		return page.evaluate(async()=>(await window.__thermalQA.calls()).filter(c=>c.name==='saveContourView').at(-1).args[0].settings.camera);
+	};
+	const vector=c=>c.position.map((p,i)=>p-c.focalPoint[i]);
+	const closeVector=(a,b)=>a.every((p,i)=>Math.abs(p-b[i])<1e-7);
+	await page.evaluate(()=>window.__thermalQA.trigger('preview-presentation',{file:'cad/assembly.step'}));
+	await button('Minimize parts panel').click();
+	await button('Zoom in').waitFor();
+	const width=async()=>{
+		const png=await page.locator('.viewer-canvas').screenshot();
+		return app.evaluate(({nativeImage},data)=>{const image=nativeImage.createFromBuffer(Buffer.from(data,'base64'));const {width,height}=image.getSize(),bytes=image.toBitmap();let lo=width,hi=-1;
+			for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;const rgb=[bytes[i],bytes[i+1],bytes[i+2]];if(Math.max(...rgb)-Math.min(...rgb)>70){lo=Math.min(lo,x);hi=Math.max(hi,x);}}return hi-lo+1;},png.toString('base64'));
+	};
+	await button('Perspective projection').click();const before=await width();
+	await button('Zoom in').click();const larger=await width();assert.ok(larger>before*1.1,JSON.stringify({before,larger}));
+	await button('Zoom out').click();assert.ok(Math.abs(await width()-before)<4);
+	await button('Orthographic projection').click();assert.equal(await button('Orthographic projection').getAttribute('aria-pressed'),'true');
+	const ortho=await width();await button('Zoom in').click();assert.ok(await width()>ortho*1.1);
+	await button('Zoom out').click();assert.ok(Math.abs(await width()-ortho)<4);await capture('cad-orthographic.png');
+	record('CAD zoom changes actual rendered size in both projections, inverse zoom restores it, and projection buttons show the camera state');
+	await button('Fit model to view').click();assert.equal(await button('Orthographic projection').getAttribute('aria-pressed'),'true');
+	const results = await selectProjectTab(page, "results");
+	await results.locator('.file-list li').filter({hasText:'Synthetic pin-fin cold plate'}).getByRole('button',{name:'Open',exact:true}).click();
+	await button('Edit contours').click();
+	await button('Restore view').click();const defaultView=await readCamera();
+	const displayBefore=await page.locator('.viewer').evaluate(el=>Object.fromEntries([...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value])));
+	await button('Pan model').click();assert.equal(await button('Pan model').getAttribute('aria-pressed'),'true');
+	await drag();const panned=await readCamera();
+	assert.ok(!closeVector(panned.focalPoint,defaultView.focalPoint),'a primary-button drag moves the focal point in Pan mode');
+	assert.ok(closeVector(vector(panned),vector(defaultView)),'Pan keeps the camera orientation and distance');
+	assert.ok(closeVector(panned.viewUp,defaultView.viewUp));
+	await button('Pan model').click();await drag();const rotated=await readCamera();
+	assert.ok(closeVector(rotated.focalPoint,panned.focalPoint),'exiting Pan restores orbit around the focal point');
+	assert.ok(!closeVector(vector(rotated),vector(panned)),'exiting Pan restores primary-button rotation');
+	await button('Pan model').click();await button('Zoom in').click();await button('Restore view').click();
+	assert.equal(await button('Pan model').getAttribute('aria-pressed'),'false');
+	const restored=await readCamera();
+	for(const key of ['position','focalPoint','viewUp'])assert.ok(closeVector(restored[key],defaultView[key]),key);
+	assert.equal(restored.parallelProjection,defaultView.parallelProjection);assert.equal(restored.parallelScale,defaultView.parallelScale);
+	assert.deepEqual(await page.locator('.viewer').evaluate(el=>Object.fromEntries([...el.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value]))),displayBefore);
+	await capture('result-pan-restored.png');
+	record('Pan moves only the camera; exiting Pan restores rotation; Restore view removes camera pan and zoom while preserving result settings');
+	await button('Orthographic projection').click();await button('Zoom in').click();
+	await button('Save view').click();await page.getByText('View saved for this result.',{exact:true}).waitFor();
+	const saved=(await page.evaluate(()=>window.__thermalQA.calls())).filter(c=>c.name==='saveContourView').at(-1).args[0].settings.camera;
+	assert.equal(saved.parallelProjection,true);
+	await button('View isometric').click();assert.equal(await button('Perspective projection').getAttribute('aria-pressed'),'true');
+	await button('Revert to saved').click();assert.equal(await button('Orthographic projection').getAttribute('aria-pressed'),'true');
+	await button('Perspective projection').click();await button('Save view').click();await page.getByText('View saved for this result.',{exact:true}).waitFor();
+	const current=(await page.evaluate(()=>window.__thermalQA.calls())).filter(c=>c.name==='saveContourView').at(-1).args[0].settings.camera;
+	assert.equal(current.parallelProjection,false);await capture('result-perspective.png');
+	record('result controls integrate with Fit, standard views and saved-camera restore without stale projection indicators');
+}

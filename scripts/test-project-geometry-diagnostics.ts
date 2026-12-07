@@ -1,0 +1,100 @@
+/** Real project boundary tests: all source/output/evidence symlink escapes are refused. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { GeometryWorker } from "../src/engine/cad/worker.ts";
+import { ProjectGeometryDiagnostics } from "../src/engine/cad/project-diagnostics.ts";
+import { LocalEngine } from "../src/engine/local-engine.ts";
+import type { RuntimeAdapter } from "../src/engine/runtime.ts";
+import type { SimulationSpec } from "../src/spec/schema.ts";
+const root = resolve(import.meta.dirname, "..");
+const envScript = process.env.THERMAL_GMSH_ENV ?? join(root, ".thermal-home/runtime/gmsh/gmsh-env.sh");
+const temp = mkdtempSync(join(tmpdir(), "thermal-project-geometry-"));
+const projectDir = join(temp, "project"); const outside = join(temp, "outside");
+mkdirSync(join(projectDir, "cad"), { recursive: true }); mkdirSync(outside);
+const source = join(projectDir, "cad/source.step");
+const worker = new GeometryWorker(envScript);
+const service = new ProjectGeometryDiagnostics({ projectDir, workDir: join(projectDir, ".thermal/geometry"), worker });
+try {
+	execFileSync("bash", ["-c", '. "$1"; exec "${GMSH_PYTHON:-python3}" -I -B "$2" "$3"', "fixture", envScript, join(root, "scripts/dev/geometry-evidence-fixtures.py"), source], { stdio: "pipe" });
+	const hash = createHash("sha256").update(readFileSync(source)).digest("hex");
+	const externalStep = join(outside, "outside.step"); copyFileSync(source, externalStep);
+	symlinkSync(externalStep, join(projectDir, "cad/linked.step"));
+	symlinkSync(outside, join(projectDir, "linked-folder"));
+	await assert.rejects(service.probe({ file: externalStep }), /relative/);
+	await assert.rejects(service.probe({ file: "../outside/outside.step" }), /traversal/);
+	await assert.rejects(service.probe({ file: "cad/linked.step" }), /Symbolic links/);
+	await assert.rejects(service.probe({ file: "linked-folder/outside.step" }), /Symbolic links/);
+	const oversized = join(projectDir, "large.step"); writeFileSync(oversized, ""); truncateSync(oversized, 256 * 1024 * 1024 + 1);
+	await assert.rejects(service.probe({ file: "large.step" }), /up to 256 MiB/);
+	// The resource route used to bypass the stricter probe boundary. Exercise its
+	// actual CAD entry point and count whether a rejected path reaches the worker.
+	let inspectCalls = 0, runtimeCalls = 0;
+	const inspect = worker.inspect.bind(worker);
+	worker.inspect = async (...args) => { inspectCalls++; return inspect(...args); };
+	const runtime: RuntimeAdapter = { description: "no solver", async run() { runtimeCalls++; throw new Error("No solver authorized"); }, start() { runtimeCalls++; throw new Error("No solver authorized"); } };
+	const options = { runtime, geometry: worker, localModelBytes: async () => 0, calibrate: false, secondsPerCellIteration: { fluid: 1e-6, solid: 1e-6 } };
+	const engine = new LocalEngine({ projectDir, ...options });
+	const template = JSON.parse(readFileSync(join(root, "tutorials/01-tim-stack/spec.json"), "utf8"));
+	const cadSpec: SimulationSpec = { ...template, geometry: { kind: "cad", file: "cad/source.step", format: "step", units: "mm", unitsConfirmedByUser: true, bodies: [{ id: "part", cadName: "*", role: "solid", material: "copper" }] }, interfaces: [], assumptions: [], boundaries: [{ id: "cold", where: { kind: "bodyExterior", body: "part" }, condition: { kind: "fixedTemperature", temperatureC: 25 } }] };
+	symlinkSync(source, join(projectDir, "cad/internal-link.step"));
+	for (const bad of ["cad/linked.step", "cad/internal-link.step", "linked-folder/outside.step"]) {
+		await assert.rejects(engine.estimateResources({ ...cadSpec, geometry: { ...cadSpec.geometry, file: bad } } as SimulationSpec), /Symbolic links/);
+	}
+	await assert.rejects(engine.estimateResources({ ...cadSpec, geometry: { ...cadSpec.geometry, file: "../outside/outside.step" } } as SimulationSpec), /traversal/);
+	assert.equal(inspectCalls, 0, "Rejected resource paths must not reach CAD parsing.");
+	const alias = join(temp, "project-alias"); symlinkSync(projectDir, alias);
+	const aliasEngine = new LocalEngine({ projectDir: alias, ...options });
+	const resource = await aliasEngine.estimateResources(cadSpec);
+	assert.ok(resource.cells > 0); assert.ok(inspectCalls > 0); assert.equal(runtimeCalls, 0);
+	console.log("ok  real LocalEngine resource estimates reject source links/traversal before CAD worker; project-root aliases remain usable");
+	const evidence = await service.probe({ file: "cad/source.step", sections: [{ axis: "z", positionMm: 15 }] });
+	assert.equal(evidence.file, "cad/source.step"); assert.equal(evidence.source.sha256, hash);
+	assert.deepEqual(JSON.parse(readFileSync(join(projectDir, evidence.evidenceFile), "utf8")), evidence);
+	assert.equal(JSON.stringify(evidence).includes(projectDir), false);
+	const preview = await service.previewSplit({ file: "cad/source.step", axis: "z", positionMm: 15 });
+	const request = { previewId: preview.previewId, sourceSha256: hash, outputFile: "revisions/new.step" };
+	await assert.rejects(service.applySplit({ ...request, outputFile: "linked-folder/escape.step" }), /Symbolic links/);
+	await assert.rejects(service.applySplit({ ...request, outputFile: "../../escape.step" }), /traversal/);
+	await assert.rejects(service.applySplit({ ...request, outputFile: "cad/source.step" }), /overwrite/);
+	symlinkSync(join(outside, "not-created.step"), join(projectDir, "dangling.step"));
+	await assert.rejects(service.applySplit({ ...request, outputFile: "dangling.step" }), /Symbolic links/);
+	writeFileSync(join(outside, "keep.json"), "protected");
+	symlinkSync(join(outside, "keep.json"), join(projectDir, "metadata.step.revision.json"));
+	await assert.rejects(service.applySplit({ ...request, outputFile: "metadata.step" }), /Symbolic links/);
+	assert.equal(readFileSync(join(outside, "keep.json"), "utf8"), "protected");
+	const previewPath = join(projectDir, ".thermal/geometry/geometry-revisions", `${preview.previewId}.json`);
+	const saved = readFileSync(previewPath, "utf8");
+	const escaped = JSON.parse(saved); escaped.job.file = externalStep;
+	writeFileSync(previewPath, JSON.stringify(escaped));
+	await assert.rejects(service.applySplit(request), /traversal/);
+	writeFileSync(previewPath, saved);
+	const externalPreview = join(outside, "preview.json"); writeFileSync(externalPreview, saved);
+	rmSync(previewPath); symlinkSync(externalPreview, previewPath);
+	await assert.rejects(service.applySplit(request), /Symbolic links/);
+	rmSync(previewPath); writeFileSync(previewPath, saved);
+	const applied = await service.applySplit({ ...request, file: externalStep } as typeof request);
+	assert.equal(applied.outputFile, "revisions/new.step"); assert.equal(applied.metadataFile, "revisions/new.step.revision.json");
+	assert.equal(JSON.stringify(applied).includes(projectDir), false);
+	const metadata = JSON.parse(readFileSync(join(projectDir, applied.metadataFile), "utf8"));
+	assert.equal(metadata.sourceFile, "../cad/source.step"); assert.equal(metadata.pathBase, "revision metadata directory");
+	assert.equal(JSON.stringify(metadata).includes(temp), false);
+	assert.equal(createHash("sha256").update(readFileSync(source)).digest("hex"), hash);
+	symlinkSync(outside, join(projectDir, "linked-work"));
+	await assert.rejects(new ProjectGeometryDiagnostics({ projectDir, workDir: join(projectDir, "linked-work"), worker }).probe({ file: "cad/source.step" }), /Symbolic links/);
+	for (const component of [".thermal", ".thermal/geometry"]) {
+		const unsafeProject = join(temp, "work-link-" + component.replaceAll("/", "-"));
+		mkdirSync(join(unsafeProject, "cad"), { recursive: true }); copyFileSync(source, join(unsafeProject, "cad/source.step"));
+		if (component.includes("/")) mkdirSync(join(unsafeProject, ".thermal"));
+		symlinkSync(outside, join(unsafeProject, component));
+		const unsafe = new LocalEngine({ projectDir: unsafeProject, ...options });
+		const beforeCalls: number = inspectCalls;
+		await assert.rejects(unsafe.inspectGeometry("cad/source.step"), /[Ss]ymbolic links|link/);
+		await assert.rejects(unsafe.previewGeometry("cad/source.step"), /[Ss]ymbolic links|link/);
+		assert.equal(inspectCalls, beforeCalls, "Linked work ancestors must be refused before invoking CAD.");
+	}
+	console.log("ok  project-relative evidence/revisions; source/output/metadata/preview/workdir symlink escapes refused; source preserved; portable artifact metadata");
+} finally { rmSync(temp, { recursive: true, force: true }); }

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thermalsim:inference-target-v1",
+  "title": "ThermalSim inference-target-v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "meshHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "physicsSignature": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "geometrySignature": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "familyId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 2000,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "kind": {
+            "enum": [
+              "solid",
+              "fluid"
+            ]
+          },
+          "cellCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "centersM": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3
+          },
+          "volumesM3": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "cellCount",
+          "centersM",
+          "volumesM3"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "meshHash",
+    "physicsSignature",
+    "geometrySignature",
+    "familyId",
+    "parameters",
+    "regions"
+  ],
+  "additionalProperties": false
+}

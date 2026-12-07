@@ -1,0 +1,33 @@
+/** Fresh strict mesh-only probe of an already frozen validation geometry. Never starts a solver. */
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { homeLayout, ensureHome, openfoamPathProblem } from "../src/platform/home.ts";
+import { LocalEngine } from "../src/engine/local-engine.ts";
+import { findRuntime } from "../src/engine/runtime.ts";
+import { findGeometryWorker } from "../src/engine/cad/worker.ts";
+import { strictTopologyMeshProblems } from "../src/engine/topology/validation-runner.ts";
+import type { PreparedTopologyValidation } from "../src/engine/topology/validation-contracts.ts";
+
+const project = process.env.THERMAL_TEST_OUTPUT, validationId = process.env.THERMAL_VALIDATION_ID;
+if (!project || !validationId || !/^[a-f0-9]{32}$/.test(validationId) || !process.env.THERMAL_HOME) throw new Error("Set THERMAL_TEST_OUTPUT, THERMAL_VALIDATION_ID and THERMAL_HOME.");
+const root = realpathSync(project), home = homeLayout(process.env.THERMAL_HOME);
+if (openfoamPathProblem(root) || openfoamPathProblem(home.childHome)) throw new Error("Native Case and runtime child HOME must have no whitespace.");
+ensureHome(home);
+const geometry = findGeometryWorker(home), runtime = findRuntime(home);
+if (!geometry || !runtime) throw new Error("Real Gmsh/OCP and OpenFOAM runtimes are required.");
+const prepared: PreparedTopologyValidation = JSON.parse(readFileSync(join(root, ".thermal/topology-validations", validationId, "prepared.json"), "utf8"));
+assert.equal(prepared.projectRoot, root); assert.equal(prepared.id, validationId);
+const kind = process.argv.includes("--candidate") ? "candidate" : "baseline";
+const item = prepared.cases.find(c => c.kind === kind);
+assert.ok(item, `Prepared manifest needs a ${kind}`);
+assert.equal(createHash("sha256").update(readFileSync(join(root, item.stepFile))).digest("hex"), item.stepSha256);
+const engine = new LocalEngine({ projectDir: root, runtime, geometry, calibrate: false, localModelBytes: async () => 0 });
+const generated = await engine.generateCase(item.spec, { caseKey: randomUUID(), strictMesh: true, skipCalibration: true });
+const mesh = await engine.mesh(generated.caseDir, undefined, undefined, { strictMesh: true });
+const problems = strictTopologyMeshProblems(mesh);
+const evidence = { validationId, kind, stepSha256: item.stepSha256, specSha256: item.specSha256, caseDir: generated.caseDir, mesh, problems, solverStarts: 0 };
+const output = join(generated.caseDir, ".thermal/native-mesh-only.json"); writeFileSync(output, JSON.stringify(evidence, null, 2));
+console.log(JSON.stringify({ output, ...evidence }));
+assert.deepEqual(problems, [], "Complete native strict mesh and interface/port gates must all pass");

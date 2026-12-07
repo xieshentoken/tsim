@@ -1,0 +1,47 @@
+import { chooseOption } from "./select.mjs";
+import assert from "node:assert/strict";
+
+export async function checkResearch(page,capture,record) {
+	const open = async () => page.getByRole("button",{name:"Open settings",exact:true}).click();
+	const close = async () => page.getByRole("button",{name:"Close settings",exact:true}).click();
+	await open();
+	const panel=page.getByRole("region",{name:"Web research",exact:true});
+	const allowed=panel.getByRole("checkbox",{name:"Allow public web research",exact:true});
+	assert.ok(await allowed.isChecked());
+	const provider=panel.getByRole("combobox",{name:"Search provider",exact:true});
+	assert.equal(await provider.getAttribute("data-value"),"public");
+	await chooseOption(provider, "brave");
+	const key=panel.getByLabel("Brave Search API key",{exact:true});
+	assert.equal(await key.getAttribute("type"),"password");
+	await key.fill("offline-gui-fixture-only");
+	await panel.getByRole("button",{name:"Save web research",exact:true}).click();
+	await panel.getByRole("status").waitFor();
+	assert.equal(await key.inputValue(),"");
+	await close();await open();
+	assert.equal(await provider.getAttribute("data-value"),"brave");
+	assert.match(await key.getAttribute("placeholder"),/Saved key/);
+	await capture("web-research-key-saved.png");
+	record("web settings default on with no key; saved provider restores and credential field stays masked/empty");
+	await chooseOption(provider, "searxng");
+	const endpoint=panel.getByLabel("Public HTTPS search URL",{exact:false});
+	await endpoint.fill("https://search.example.org/search");
+	await page.evaluate(()=>window.__thermalQA.setFailure("saveResearchSettings"));
+	await panel.getByRole("button",{name:"Save web research",exact:true}).click();
+	await panel.getByRole("alert").waitFor();
+	assert.equal(await endpoint.inputValue(),"https://search.example.org/search");
+	await page.evaluate(()=>window.__thermalQA.setFailure(""));
+	await allowed.uncheck();
+	await panel.getByRole("button",{name:"Save web research",exact:true}).click();
+	await panel.getByRole("status").waitFor();
+	await close();await open();
+	assert.equal(await allowed.isChecked(),false);
+	assert.equal(await endpoint.inputValue(),"https://search.example.org/search");
+	await capture("web-research-provider.png");await close();
+	const calls=await page.evaluate(()=>window.__thermalQA.calls());
+	assert.equal(calls.filter(c=>c.name==="prompt").length,0);
+	record("research save errors preserve edits; endpoint/disabled state restore without a model or network call");
+	await page.evaluate(()=>window.__thermalQA.trigger("agent",{kind:"user",text:"Offline research settings busy fixture"}));
+	await open();assert.ok(await provider.isDisabled());assert.ok(await allowed.isDisabled());await close();
+	await page.evaluate(()=>window.__thermalQA.trigger("agent",{kind:"settled",aborted:false}));
+	record("research configuration cannot change during an active assistant response");
+}

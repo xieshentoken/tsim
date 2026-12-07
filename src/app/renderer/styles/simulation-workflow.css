@@ -1,0 +1,104 @@
+.simulation-workflow { font-size: 12px; overflow-wrap: anywhere; }
+.workflow-diagnostics { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.workflow-diagnostics > summary { margin-bottom: 6px; }
+.workflow-content p { margin: 6px 0; }
+.workflow-content label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.workflow-content .app-select-trigger { max-width: 100%; font: inherit; }
+.workflow-identity { color: var(--muted); margin-top: 4px; }
+.workflow-fields { list-style: none; padding: 0; }
+.workflow-fields li, .workflow-review, .workflow-receipt { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
+.workflow-fields blockquote { color: var(--muted); margin: 4px 0 4px 10px; }
+.workflow-blocker, .workflow-problems { color: var(--warning); }
+.workflow-problems { padding-left: 16px; }
+.workflow-review-blockers { margin-bottom: 8px; }
+.workflow-review-blockers ul { margin: 4px 0; }
+.workflow-preview-picker { margin: 10px 0; font-size: 12px; }
+.workflow-review pre { max-height: 13rem; overflow: auto; font-size: 11px; }
+.workflow-review h3 { font-size: 12px; margin: 8px 0 4px; }
+.workflow-review ul { padding-left: 16px; }
+.workflow-review > button { margin-top: 8px; }
+.workflow-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.workflow-actions button { font-size: 12px; }
+.workflow-read-error { color: var(--warning); margin: 0 0 8px; }
+
+.cad-review-properties { display:grid; gap:6px; margin:0; }
+.cad-review-properties div { display:grid; grid-template-columns:minmax(66px, 0.7fr) minmax(0, 1.3fr); gap:8px; }
+.cad-review-properties dt { color:var(--muted); }
+.cad-review-properties dd { margin:0; overflow-wrap:anywhere; }
+.workflow-content .cad-review-check { flex-wrap:nowrap; align-items:flex-start; gap:7px; }
+.cad-review pre { max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.workflow-stages { margin-bottom: 10px; }
+.workflow-stages ol { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 0; }
+.workflow-stages .stage { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--panel); }
+.workflow-stages .stage-mark { font-weight: 700; }
+.workflow-stages .stage-done { color: var(--pass); }
+.workflow-stages .stage-blocked { color: var(--fail); border-color: currentColor; }
+.workflow-stages .stage-active { color: var(--text); }
+.workflow-stages .stage-current { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
+.workflow-stages .stage-detail { color: var(--muted); margin: 6px 0 0; }
+.workflow-stages .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.cad-processing-history { margin: 12px 0 4px; }
+.cad-processing-history h3 { font-size: 13px; margin: 0 0 6px; }
+.cad-processing-history h4 { color: var(--muted); font-size: 12px; margin: 12px 0 4px; }
+.cad-processing-history ul { list-style: none; padding: 0; margin: 0; }
+.cad-processing-history li { padding: 8px 0; border-top: 1px solid var(--line); }
+.cad-history-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.cad-history-heading span, .cad-processing-history time { color: var(--muted); font-size: 11px; }
+.cad-processing-history p { margin: 4px 0; }
+.cad-processing-history details { margin: 5px 0; }
+.cad-processing-history dl, .cad-processing-history code { margin: 6px 0; }
+.cad-processing-history code { display: block; overflow-wrap: anywhere; }
+.cad-processing-history time { display: block; }
+.cad-history-preview { margin-top: 4px; }
+
+.cloud-solve-panel pre { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
+.cloud-solve-panel summary { margin-top:8px; cursor:pointer; }
+
+.cloud-job-form label { margin: 6px 0; }
+.cloud-job-form input[type="number"] { width: 6em; }
+.cloud-job-form input[name="session"] { max-width: 100%; }
+.cloud-job-receipt { margin-top: 8px; }
+.cloud-job-receipt progress { max-width: 100%; }
+.cloud-job-panel select { max-width: 100%; }
+.cloud-resident-mesh { margin-block: 10px; }
+.cloud-resident-mesh h4 { margin: 0 0 4px; font-size: 12px; }
+.cloud-resident-mesh code { overflow-wrap: anywhere; }
+.cloud-capacity, .cloud-temperature-preview { margin-block: 10px; }
+.cloud-capacity h4, .cloud-temperature-preview h4 { margin: 0 0 4px; font-size: 12px; }
+.cloud-capacity dl, .cloud-temperature-preview dl { margin: 0; }
+.cloud-capacity dl > div { border-bottom: 1px solid var(--line); padding: 5px 0; }
+.cloud-capacity dt, .cloud-temperature-preview dd { font-weight: 600; }
+.cloud-capacity dd, .cloud-temperature-preview dd { margin: 0; }
+.cloud-capacity dd p { color: var(--muted); margin: 2px 0; }
+.cloud-capacity [data-verdict="exceeds"] dd strong { color: var(--warning); }
+.cloud-temperature-preview dl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 6px; }
+.cloud-temperature-preview dt { color: var(--muted); }
+.cloud-temperature-preview canvas { display: block; width: 100%; max-width: 480px; height: auto; background: var(--panel); border: 1px solid var(--line); margin-top: 6px; }
+.cloud-temperature-scale { display: flex; align-items: center; gap: 6px; max-width: 480px; font-size: 11px; }
+.cloud-temperature-gradient { flex: 1; height: 7px; border-radius: 3px; }
+.analysis-model-context {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	padding: 10px 12px;
+	margin-block-end: 8px;
+	background: var(--surface-2, #f4f6f8);
+	border: 1px solid var(--border, #d3d8df);
+	border-inline-start: 3px solid var(--accent, #a84726);
+	border-radius: 8px;
+}
+.analysis-model-name { display: grid; gap: 3px; min-width: 0; }
+.analysis-model-name strong, .previous-analysis-models code { overflow-wrap: anywhere; }
+.analysis-model-label { font-size: 0.78rem; font-weight: 650; }
+.analysis-model-previewed { font-size: 0.78rem; }
+.analysis-model-context .cad-export[open] { flex-basis: 100%; }
+.cad-export summary { cursor: pointer; width: fit-content; font-weight: 600; }
+.cad-export p { margin: 6px 0; overflow-wrap: anywhere; }
+.cad-export-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cad-export-result { margin-top: 6px; }
+.previous-analysis-models li { margin-block: 6px; }
+.previous-analysis-models button { margin: 4px 6px 0 0; }

@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { deleteProjectEntries } from "../src/app/main/project-deletion.ts";
+import { AgentHost } from "../src/app/main/agent-host.ts";
+import { homeLayout, ensureHome } from "../src/platform/home.ts";
+import { resolveResources } from "../src/app/main/resources.ts";
+import { TaskStore } from "../src/agent/task-store.ts";
+import type { ProjectState } from "../src/agent/project-state.ts";
+
+const scratch = mkdtempSync(join(tmpdir(), "thermal-delete-"));
+const home = homeLayout(join(scratch, "home")); ensureHome(home);
+const root = join(home.projects, "default"); mkdirSync(join(root, "cad"), { recursive: true });
+const spec = JSON.parse(readFileSync("examples/cold-plate.spec.json", "utf8"));
+function run(name: string, state = "stopped") {
+	const dir = join(root, "cases", name); mkdirSync(join(dir, ".thermal"), { recursive: true });
+	writeFileSync(join(dir, ".thermal", "case.json"), JSON.stringify({ spec, plan: { cells: 1 } }));
+	writeFileSync(join(dir, ".thermal", "run.json"), JSON.stringify({ runId: name + "@1", state, iterations: 1 }));
+	writeFileSync(join(dir, "result.dat"), "exact result bytes"); return dir;
+}
+writeFileSync(join(root, "cad", "keep.step"), "ISO-10303-21; original");
+writeFileSync(join(root, "cad", "remove.step"), "ISO-10303-21; removed");
+const saved = run("saved"), kept = run("kept"), running = run("busy", "running");
+mkdirSync(join(root, ".thermal", "studies"), { recursive: true });
+const study = join(root, ".thermal", "studies", "compare.json");
+writeFileSync(study, JSON.stringify({ id: "compare", title: "Comparison", state: "finished", variants: [{ runId: "saved@1" }] }));
+const trashDir = join(scratch, "trash"); mkdirSync(trashDir);
+let moves = 0;
+const trash = async (path: string) => { renameSync(path, join(trashDir, String(++moves) + "-" + basename(path))); };
+await assert.rejects(deleteProjectEntries(root, [{kind:"model",id:"../keep.step"}], trash), /no longer/);
+await assert.rejects(deleteProjectEntries(root, [{kind:"run",id:"busy@1"}], trash), /Stop/);
+await assert.rejects(deleteProjectEntries(root, [{kind:"run",id:"saved@1"}], trash), /Select the study/);
+await assert.rejects(deleteProjectEntries(root, [{kind:"study",id:"compare"}], trash, ["compare"]), /Stop/);
+const outside = join(scratch, "outside.step"); writeFileSync(outside, "outside bytes");
+symlinkSync(outside, join(root, "cad", "linked.step"));
+await assert.rejects(deleteProjectEntries(root, [{kind:"model",id:"cad/linked.step"}], trash), /Linked/);
+assert.equal(moves, 0); assert.equal(readFileSync(outside,"utf8"), "outside bytes");
+console.log("ok invalid, foreign, linked, active and study-dependent entries are rejected before any move");
+
+const failed = await deleteProjectEntries(root, [{kind:"run",id:"saved@1"},{kind:"study",id:"compare"}], async()=>{throw new Error("Trash unavailable");});
+assert.equal(failed.deleted.length, 0); assert.equal(failed.failures.length,2); assert.ok(existsSync(saved));
+assert.match(failed.failures[1].message,/study could not/);
+console.log("ok failed study deletion keeps dependent runs and reports individual failures");
+writeFileSync(join(running,".thermal/run.json"),JSON.stringify({runId:"busy@1",state:"stopped",iterations:1}));
+
+const host = new AgentHost(home, resolveResources(false,"",resolve(".")), {agentEvent(){},reviewRequest(){},meshRequest(){},view(){}});
+await host.open("default");
+const internal = host as unknown as { agent: {state: ProjectState}; taskStore: TaskStore; working: boolean };
+const draft = structuredClone(internal.agent.state.draft);
+internal.agent.state.restoreDraft(draft, saved);
+internal.taskStore.checkpoint({ draft, caseDir: saved, runId: "saved@1" });
+const second = internal.taskStore.create("Another task", "saved@1");
+internal.taskStore.checkpoint({ draft, caseDir: join(saved,"mechanics") }, second);
+const transcriptFiles = host.tasks().tasks.map(t=>internal.taskStore.manager(t.id).getSessionFile()!);
+const originals = transcriptFiles.map(p=>readFileSync(p,"utf8"));
+internal.working=true;
+await assert.rejects(host.deleteProjectItems({project:"default",items:[{kind:"model",id:"cad/remove.step"}]},trash),/Wait/);
+internal.working=false;
+await assert.rejects(host.deleteProjectItems({project:"another",items:[]},trash),/project changed/);
+const outcome = await host.deleteProjectItems({project:"default",items:[{kind:"model",id:"cad/remove.step"},{kind:"run",id:"saved@1"},{kind:"study",id:"compare"}]},trash);
+assert.equal(outcome.deleted.length,3); assert.deepEqual(outcome.failures,[]);
+assert.ok(!existsSync(saved)&&!existsSync(study)&&!existsSync(join(root,"cad/remove.step")));
+assert.ok(existsSync(kept)&&existsSync(running)&&existsSync(join(root,"cad/keep.step")));
+assert.deepEqual(internal.agent.state.draft,draft); assert.equal(internal.agent.state.caseDir,undefined);
+for(const t of host.tasks().tasks){assert.equal(t.runId,undefined);assert.equal(internal.taskStore.get(t.id).caseDir,undefined);}
+assert.deepEqual(transcriptFiles.map(p=>readFileSync(p,"utf8")),originals);
+await host.dispose();
+const reopened=new TaskStore(root);assert.ok(reopened.list().tasks.every(t=>!t.runId));
+console.log("ok real AgentHost deletion detaches all task links, clears deleted case gates, retains drafts/transcripts and unrelated data across restart");
+assert.equal(readFileSync(join(trashDir,"3-saved/result.dat"),"utf8"),"exact result bytes");
+console.log("ok generated case, model and study move intact to an injectable Trash boundary; no provider or solver called");

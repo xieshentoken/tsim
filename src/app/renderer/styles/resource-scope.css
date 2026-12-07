@@ -1,0 +1,13 @@
+.resource-scope { margin:16px 0; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.resource-scope h3 { margin:0 0 7px; font-size:13px; }
+.resource-scope p { margin:7px 0; }
+.resource-stages { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.resource-stages dt { font-weight:600; }
+.resource-stages dd { margin:4px 0 0; color:var(--muted); }
+.resource-scope details { margin-top:12px; }
+.resource-scope summary { width:fit-content; cursor:pointer; font-weight:600; }
+.resource-scope summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.resource-scope ul { padding-left:20px; margin:10px 0; }
+.resource-scope li { margin:7px 0; }
+.resource-warning { color:var(--warn,#945027); }
+@media(max-width:600px) { .resource-stages { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }

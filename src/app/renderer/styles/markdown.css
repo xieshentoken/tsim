@@ -1,0 +1,27 @@
+.markdown { min-width:0; font-size:13px; line-height:1.75; overflow-wrap:anywhere; white-space:normal; }
+.markdown>:first-child { margin-top:0; }
+.markdown>:last-child { margin-bottom:0; }
+.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { line-height:1.45; margin:20px 0 9px; }
+.markdown h2 { font-size:18px; }
+.markdown h3 { font-size:16px; }
+.markdown h4,.markdown h5,.markdown h6 { font-size:14px; }
+.markdown p { margin:0 0 12px; }
+.markdown ul,.markdown ol { padding-left:22px; margin:10px 0 14px; }
+.markdown li+li { margin-top:5px; }
+.markdown li>p { margin-bottom:5px; }
+.markdown blockquote { margin:14px 0; padding:3px 12px; border-left:3px solid #b8c8dc; color:var(--muted); }
+.markdown a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+.markdown pre { max-width:100%; overflow:auto; padding:12px; margin:13px 0; border:1px solid var(--line); border-radius:7px; background:#f5f7fb; white-space:pre; overflow-wrap:normal; font:12px/1.65 ui-monospace,Menlo,monospace; tab-size:4; }
+.markdown pre code { padding:0; background:none; font:inherit; overflow-wrap:normal; }
+.markdown code { white-space:break-spaces; }
+.markdown-table { max-width:100%; overflow-x:auto; margin:14px 0; }
+.markdown .markdown-table table { width:100%; border-collapse:collapse; margin:0; font-size:12px; }
+.markdown th,.markdown td { padding:8px 10px; border:1px solid var(--line); text-align:left; vertical-align:top; }
+.markdown th { background:#f4f7fb; font-weight:600; }
+.markdown hr { border:0; border-top:1px solid var(--line); margin:20px 0; }
+.markdown .katex { font-size:1.13em; line-height:normal; overflow-wrap:normal; }
+.markdown .katex-display { max-width:100%; margin:16px 0; padding:7px 2px; overflow-x:auto; overflow-y:hidden; }
+.markdown .katex-display>.katex { text-align:left; }
+.markdown .katex-error { display:inline-block; max-width:100%; overflow-x:auto; color:var(--fail); white-space:pre; vertical-align:middle; }
+.msg-assistant { min-width:0; white-space:normal; }
+.chat-log>.msg-assistant { flex-shrink:0; }

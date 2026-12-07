@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "0.1",
+  "title": "Tutorial 2: heated aluminium plate in 1 m/s air",
+  "scale": "device",
+  "runtime": { "distribution": "esi", "version": "v2512" },
+  "geometry": {
+    "kind": "plateInChannel",
+    "plate": { "id": "plate", "material": "aluminium", "lengthMm": 100, "thicknessMm": 2 },
+    "fluid": { "id": "air", "material": "air" },
+    "widthMm": 10,
+    "channelHeightMm": 60,
+    "upstreamMm": 20,
+    "downstreamMm": 60
+  },
+  "materials": {
+    "aluminium": {
+      "kind": "solid", "name": "Aluminium 6063-T5", "densityKgPerM3": 2700, "specificHeatJPerKgK": 900,
+      "conductivity": { "kind": "isotropic", "wPerMK": 209 },
+      "source": { "kind": "library", "libraryId": "al-6063-t5" }
+    },
+    "air": { "kind": "fluid", "name": "Air", "preset": "air" }
+  },
+  "heatSources": [],
+  "boundaries": [
+    { "id": "inflow", "where": { "kind": "faceGroup", "id": "inlet" }, "condition": { "kind": "inlet", "temperatureC": 25, "flow": { "kind": "velocity", "mPerS": 1 } } },
+    { "id": "outflow", "where": { "kind": "faceGroup", "id": "outlet" }, "condition": { "kind": "outlet", "gaugePressurePa": 0 } },
+    { "id": "freeStream", "where": { "kind": "faceGroup", "id": "channelTop" }, "condition": { "kind": "symmetry" } },
+    { "id": "leadIn", "where": { "kind": "faceGroup", "id": "floorUpstream" }, "condition": { "kind": "symmetry" } },
+    { "id": "wake", "where": { "kind": "faceGroup", "id": "floorDownstream" }, "condition": { "kind": "adiabatic" } },
+    { "id": "heater", "where": { "kind": "faceGroup", "id": "plateBottom" }, "condition": { "kind": "heatFlux", "wPerM2": 200 } },
+    { "id": "edges", "where": { "kind": "faceGroup", "id": "plateEnds" }, "condition": { "kind": "adiabatic" } }
+  ],
+  "interfaces": [],
+  "physics": {
+    "time": { "kind": "steady" },
+    "flowRegime": "laminar",
+    "gravity": { "kind": "off" },
+    "radiation": "none",
+    "initialTemperatureC": 25
+  },
+  "mesh": { "mesher": "auto", "resolution": "medium", "maxCells": 100000, "boundaryLayers": false },
+  "outputs": { "metrics": ["maxTemperature", "heatTransferCoefficient", "nusseltNumber", "pressureDrop"], "probes": [] },
+  "assumptions": [
+    { "path": "/physics/gravity", "source": "default", "rationale": "Pure forced convection, so the result can be compared with the textbook flat-plate correlation." },
+    { "path": "/geometry/upstreamMm", "source": "default", "rationale": "A free-slip lead-in so the boundary layer starts at the plate's front edge, as in the textbook case." }
+  ]
+}

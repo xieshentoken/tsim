@@ -1,0 +1,74 @@
+{
+ "floorZ": 0.002,
+ "coverZ": 0.004,
+ "height": 0.002,
+ "baseBottomZ": 0,
+ "pins": 61,
+ "pinArea": 0.00009581857593448901,
+ "cavityArea": 0.0005400000000000001,
+ "minGap": 0.0007609050181835651,
+ "fluidVolume": 8.883628481310222e-7,
+ "baseVolume": 0.0000019023400604966184,
+ "outline": {
+  "min": [
+   0.005,
+   0.003
+  ],
+  "max": [
+   0.035,
+   0.021
+  ]
+ },
+ "pinFootprint": {
+  "min": [
+   0.008,
+   0.006
+  ],
+  "max": [
+   0.032,
+   0.018000000000000002
+  ]
+ },
+ "pinRegions": [
+  "plate"
+ ],
+ "baseRegions": [
+  "plate"
+ ],
+ "prismatic": true,
+ "pinArray": {
+  "size": [
+   0.0020000000000000018,
+   0.0010000000000000009
+  ],
+  "perimeter": 0.004850586312238751,
+  "area": 0.0000015707963267949026,
+  "uniform": 1,
+  "x": {
+   "rows": 11,
+   "rowSpacing": 0.0022000000000000006,
+   "pitch": 0.0022000000000000006,
+   "staggered": true
+  },
+  "y": {
+   "rows": 11,
+   "rowSpacing": 0.0011000000000000003,
+   "pitch": 0.004399999999999999,
+   "staggered": true
+  }
+ },
+ "baseBottomArea": 0.0009537168146928202,
+ "baseFootprint": {
+  "min": [
+   0,
+   0
+  ],
+  "max": [
+   0.04,
+   0.024
+  ]
+ },
+ "problems": [],
+ "notes": [],
+ "counts": []
+}

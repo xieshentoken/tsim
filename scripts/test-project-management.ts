@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { checkpointId } from "../src/app/main/review-checkpoint-results.ts";
+import { persistCloudSolveReturn } from "../src/app/main/simulation-workflow/cloud-return-storage.ts";
+import { setCloudReturnLocation } from "../src/app/main/cloud-return-location.ts";
+import { resolveResources } from "../src/app/main/resources.ts";
+import { ensureHome, homeLayout, isolateProcess } from "../src/platform/home.ts";
+import type { CloudResultManifest } from "../src/engine/cloud-handoff/contract.ts";
+
+const notebooks = registerHooks({ load(url, context, nextLoad) {
+	if (url.endsWith(".ipynb")) return { format: "module", source: `export default ${JSON.stringify(readFileSync(new URL(url), "utf8"))};`, shortCircuit: true };
+	return nextLoad(url, context);
+} });
+const { AgentHost } = await import("../src/app/main/agent-host.ts");
+notebooks.deregister();
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), "thermal-project-management-")));
+const home = homeLayout(join(scratch, "home"));
+ensureHome(home);
+isolateProcess(home);
+const resources = { ...resolveResources(false, "", resolve(".")), computerUse: undefined };
+const makeHost = () => new AgentHost(home, resources, { agentEvent() {}, reviewRequest() {}, meshRequest() {}, view() {} });
+const put = (path: string, contents: string | object) => {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, typeof contents === "string" ? contents : JSON.stringify(contents));
+};
+const resultHash = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+const trashed: string[] = [];
+const trash = async (path: string) => {
+	assert.ok(path.startsWith(`${scratch}/`));
+	renameSync(path, join(scratch, `trash-${trashed.length}-${basename(path)}`));
+	trashed.push(path);
+};
+let host = makeHost();
+try {
+	await host.restoreProject();
+	await host.createProject("cold-plate");
+	const target = join(home.projects, "cold-plate"), taskId = host.tasks().activeId;
+	const cad = join(target, "cad", "source.step"), imported = join(scratch, "original.step");
+	put(cad, "CAD"); put(imported, "Original import");
+	put(join(target, ".thermal", "geometry", "mesh", "state"), "Mesh state");
+	await host.taskAction({ kind: "rename", id: taskId, title: "Cold plate conversation" });
+	await assert.rejects(host.renameProject("cold-plate", "DEFAULT"), /already exists/);
+	const renamed = await host.renameProject("cold-plate", "針肋冷板 v2");
+	assert.equal(renamed.status.projectNames?.["cold-plate"], "針肋冷板 v2");
+	assert.equal(renamed.status.project, "cold-plate");
+	await host.dispose(); host = makeHost(); await host.restoreProject();
+	assert.equal((await host.status()).projectNames?.["cold-plate"], "針肋冷板 v2");
+	assert.equal(host.tasks().activeId, taskId);
+	assert.equal(host.tasks().tasks[0].title, "Cold plate conversation");
+	assert.equal(readFileSync(cad, "utf8"), "CAD");
+	assert.equal(existsSync(join(home.projects, "針肋冷板 v2")), false);
+
+	const checkpoint = (value: string, extra = false) => {
+		const identity = { project: "cold-plate", taskId };
+		const fingerprint = "e".repeat(64), archive = value.repeat(64);
+		const id = checkpointId(identity, archive, fingerprint);
+		const path = join(scratch, "custom-results", "colab-checkpoints", id);
+		const record = { version: 1, checkpoint: { ...identity, id, path }, inputFingerprint: fingerprint,
+			archiveSha256: { grid: "a".repeat(64), checkpoint: archive }, previewSha256: "b".repeat(64) };
+		put(join(target, ".thermal/cloud-returns/results", `${id}.json`), record);
+		put(join(path, "checkpoint.json"), record);
+		for (const name of ["provenance.json", "temperature-surface.v8", "thermal-checkpoint.zip", "thermal-review-grid.zip"]) put(join(path, name), name);
+		if (extra) put(join(path, "notes.txt"), "Personal notes");
+		return path;
+	};
+	const managedCheckpoint = checkpoint("2"), preservedCheckpoint = checkpoint("3", true);
+	const returns = join(scratch, "custom-results"), nextReturns = join(scratch, "new-results");
+	mkdirSync(nextReturns);
+	await setCloudReturnLocation(target, returns);
+	const cloudProject = randomUUID(), handoff = randomUUID(), raw = join(scratch, "download");
+	put(join(target, ".thermal/cloud-project.json"), { version: 1, id: cloudProject });
+	put(join(raw, "output.json"), "{}" );
+	const manifest = { format: "thermal-cloud-result-v1", handoffId: handoff, identity: { project: cloudProject, task: taskId },
+		files: [{ path: "output.json", bytes: 2, sha256: resultHash("{}") }] } as CloudResultManifest;
+	const bytes = JSON.stringify(manifest);
+	put(join(raw, "result-manifest.json"), bytes);
+	const managedCloud = await persistCloudSolveReturn(target, taskId, raw, manifest, resultHash(bytes));
+	assert.ok(managedCloud);
+	await setCloudReturnLocation(target, nextReturns);
+	const legacyCopy = join(nextReturns, "cloud-returns", taskId, basename(managedCloud));
+	put(join(legacyCopy, "result-manifest.json"), bytes); put(join(legacyCopy, "output.json"), "{}");
+	put(join(target, ".thermal/simulation-workflow", taskId, "cloud/imports", `${handoff}.json`), { version: 1, exportId: handoff, resultHash: resultHash(bytes) });
+
+	const runRecord = join(target, "cases", "in-progress", ".thermal", "run.json");
+	put(runRecord, { state: "running" });
+	await assert.rejects(host.reviewProjectDeletion("cold-plate"), /active calculations/);
+	put(runRecord, { state: "stopped" });
+	const cloudJob = join(target, ".thermal/simulation-workflow", taskId, "cloud/jobs", randomUUID(), "job.json");
+	put(cloudJob, { status: "running" });
+	await assert.rejects(host.reviewProjectDeletion("cold-plate"), /active cloud jobs/);
+	put(cloudJob, { status: "imported" });
+	const linked = join(home.projects, "linked");
+	symlinkSync(returns, linked);
+	await assert.rejects(host.reviewProjectDeletion("linked"), /not a project folder/);
+	await assert.rejects(host.reviewProjectDeletion("../outside"), /Invalid project name/);
+	assert.match((await host.deleteProject("cold-plate", "unconfirmed", trash)).error ?? "", /Review/);
+	const first = await host.reviewProjectDeletion("cold-plate");
+	assert.deepEqual(new Set(first.externalReturns), new Set([managedCheckpoint, managedCloud, legacyCopy]));
+	assert.deepEqual(first.preservedReturns, [preservedCheckpoint]);
+	put(join(managedCheckpoint, "added.txt"), "do not move");
+	assert.match((await host.deleteProject("cold-plate", first.token, trash)).error ?? "", /changed/);
+	assert.deepEqual(trashed, []);
+	rmSync(join(managedCheckpoint, "added.txt"));
+	const retry = await host.reviewProjectDeletion("cold-plate");
+	const failed = await host.deleteProject("cold-plate", retry.token, async () => { throw new Error("synthetic Trash error"); });
+	assert.match(failed.error ?? "", /project folder was kept.*synthetic Trash error/);
+	assert.equal(failed.status.project, "cold-plate");
+	assert.equal(existsSync(cad), true);
+	const approved = await host.reviewProjectDeletion("cold-plate");
+	const removed = await host.deleteProject("cold-plate", approved.token, trash);
+	assert.equal(removed.error, undefined);
+	assert.equal(removed.status.project, "default");
+	assert.deepEqual(removed.status.projects, ["default"]);
+	assert.equal(trashed.at(-1), target);
+	assert.equal(existsSync(target), false);
+	assert.equal(existsSync(preservedCheckpoint), true);
+	assert.equal(readFileSync(imported, "utf8"), "Original import");
+	assert.equal(existsSync(raw), true);
+	assert.equal(existsSync(returns), true);
+	assert.equal(existsSync(nextReturns), true);
+	const last = await host.reviewProjectDeletion("default");
+	const fresh = await host.deleteProject("default", last.token, trash);
+	assert.equal(fresh.error, undefined);
+	assert.notEqual(fresh.status.project, "default");
+	assert.deepEqual(fresh.status.projects, [fresh.status.project]);
+	assert.ok(existsSync(join(home.projects, fresh.status.project)));
+	await host.dispose(); host = makeHost(); await host.restoreProject();
+	assert.equal((await host.status()).project, fresh.status.project);
+	console.log("PASS project alias persistence, busy and stale defenses, linked folder refusal, verified returns at current and prior locations, failed Trash recovery, contents isolation, current and final project deletion, and restart fallback.");
+} finally {
+	await host.dispose();
+	rmSync(scratch, { recursive: true, force: true });
+}

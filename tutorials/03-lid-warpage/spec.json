@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "0.1",
+  "title": "Tutorial 3: lidded die in still air, 1 W",
+  "scale": "device",
+  "runtime": {
+    "distribution": "esi",
+    "version": "v2512"
+  },
+  "geometry": {
+    "kind": "lidStack",
+    "die": {
+      "id": "die",
+      "material": "silicon",
+      "xMm": 10,
+      "yMm": 10,
+      "thicknessMm": 0.5
+    },
+    "tim": {
+      "id": "tim",
+      "material": "grease",
+      "gapMm": 0.05
+    },
+    "lid": {
+      "id": "lid",
+      "material": "copper",
+      "xMm": 30,
+      "yMm": 30,
+      "thicknessMm": 2,
+      "insert": {
+        "id": "insert",
+        "material": "cuDiamond",
+        "xMm": 10,
+        "yMm": 10
+      }
+    }
+  },
+  "materials": {
+    "silicon": {
+      "kind": "solid",
+      "name": "Silicon",
+      "densityKgPerM3": 2330,
+      "specificHeatJPerKgK": 705,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 148
+      },
+      "mechanical": {
+        "youngsModulusGPa": 130,
+        "poissonRatio": 0.28,
+        "ctePpmPerK": 2.6
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "silicon"
+      }
+    },
+    "grease": {
+      "kind": "solid",
+      "name": "Thermal grease",
+      "densityKgPerM3": 2500,
+      "specificHeatJPerKgK": 1000,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 10
+      },
+      "mechanical": {
+        "youngsModulusGPa": 0.001,
+        "poissonRatio": 0.45,
+        "ctePpmPerK": 200
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "thermalGrease"
+      }
+    },
+    "copper": {
+      "kind": "solid",
+      "name": "Copper (C110)",
+      "densityKgPerM3": 8940,
+      "specificHeatJPerKgK": 385,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 390
+      },
+      "mechanical": {
+        "youngsModulusGPa": 117,
+        "poissonRatio": 0.34,
+        "ctePpmPerK": 17,
+        "yieldStrengthMPa": 70
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "copper"
+      }
+    },
+    "cuDiamond": {
+      "kind": "solid",
+      "name": "Copper–diamond composite (~50 vol% diamond)",
+      "densityKgPerM3": 5900,
+      "specificHeatJPerKgK": 500,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 750
+      },
+      "mechanical": {
+        "youngsModulusGPa": 300,
+        "poissonRatio": 0.25,
+        "ctePpmPerK": 6.5
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "cuDiamond"
+      }
+    }
+  },
+  "heatSources": [
+    {
+      "id": "chip",
+      "body": "die",
+      "powerW": 1
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "air_dieBottom",
+      "where": {
+        "kind": "faceGroup",
+        "id": "dieBottom"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    },
+    {
+      "id": "air_dieSides",
+      "where": {
+        "kind": "faceGroup",
+        "id": "dieSides"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    },
+    {
+      "id": "air_timSides",
+      "where": {
+        "kind": "faceGroup",
+        "id": "timSides"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    },
+    {
+      "id": "air_lidTop",
+      "where": {
+        "kind": "faceGroup",
+        "id": "lidTop"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    },
+    {
+      "id": "air_lidSides",
+      "where": {
+        "kind": "faceGroup",
+        "id": "lidSides"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    },
+    {
+      "id": "air_lidBottom",
+      "where": {
+        "kind": "faceGroup",
+        "id": "lidBottom"
+      },
+      "condition": {
+        "kind": "convective",
+        "hWPerM2K": 10,
+        "ambientTemperatureC": 25
+      }
+    }
+  ],
+  "interfaces": [],
+  "physics": {
+    "time": {
+      "kind": "steady"
+    },
+    "flowRegime": "auto",
+    "gravity": {
+      "kind": "off"
+    },
+    "radiation": "none",
+    "initialTemperatureC": 25
+  },
+  "mesh": {
+    "mesher": "auto",
+    "resolution": "medium",
+    "maxCells": 200000,
+    "boundaryLayers": false
+  },
+  "mechanics": {
+    "referenceTemperatureC": 25,
+    "support": {
+      "kind": "free"
+    }
+  },
+  "outputs": {
+    "metrics": [
+      "maxTemperature",
+      "thermalResistance",
+      "junctionToCaseResistance",
+      "timResistance",
+      "bondLineThickness",
+      "warpage",
+      "vonMisesStress",
+      "interfaceStress"
+    ],
+    "probes": []
+  },
+  "assumptions": [
+    {
+      "path": "/boundaries/0/condition",
+      "source": "default",
+      "rationale": "Still air: natural convection plus radiation as one film coefficient, h = 10 W/m²K, on every outer face."
+    },
+    {
+      "path": "/materials/grease",
+      "source": "default",
+      "rationale": "Thermal grease with k = 10 W/mK; mechanically a very soft bonded solid (E = 1 MPa), so it barely couples die and cover."
+    },
+    {
+      "path": "/materials/cuDiamond",
+      "source": "default",
+      "rationale": "Typical copper–diamond composite: k 750 W/mK, CTE 6.5 ppm/K, E 300 GPa. Real grades vary."
+    },
+    {
+      "path": "/mechanics",
+      "source": "default",
+      "rationale": "Stress-free at 25 °C (room temperature); the part warps freely."
+    }
+  ]
+}

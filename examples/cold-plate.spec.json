@@ -1,0 +1,260 @@
+{
+  "schemaVersion": "0.1",
+  "title": "GPU pin-fin cold plate with composite TIM, 150 W",
+  "scale": "device",
+  "runtime": {
+    "distribution": "esi",
+    "version": "v2512"
+  },
+  "geometry": {
+    "kind": "cad",
+    "file": "cad/cold-plate-assembly.step",
+    "format": "step",
+    "units": "mm",
+    "unitsConfirmedByUser": true,
+    "bodies": [
+      {
+        "id": "chip",
+        "cadName": "DIE",
+        "role": "solid",
+        "material": "silicon"
+      },
+      {
+        "id": "tim",
+        "cadName": "TIM_PAD",
+        "role": "solid",
+        "material": "bnSilicone"
+      },
+      {
+        "id": "coldPlate",
+        "cadName": "COLDPLATE_CU*",
+        "role": "solid",
+        "material": "copper"
+      },
+      {
+        "id": "screws",
+        "cadName": "M3_SCREW",
+        "role": "ignore",
+        "material": "copper"
+      }
+    ]
+  },
+  "fluidDomain": {
+    "kind": "coverPlate",
+    "material": "water",
+    "outline": {
+      "kind": "auto",
+      "marginMm": 3
+    },
+    "ports": [
+      {
+        "id": "inletPort",
+        "xMm": -30,
+        "yMm": 0,
+        "diameterMm": 6
+      },
+      {
+        "id": "outletPort",
+        "xMm": 30,
+        "yMm": 0,
+        "diameterMm": 6
+      }
+    ]
+  },
+  "materials": {
+    "silicon": {
+      "kind": "solid",
+      "name": "Silicon",
+      "densityKgPerM3": 2330,
+      "specificHeatJPerKgK": 705,
+      "conductivity": {
+        "kind": "isotropicTable",
+        "wPerMK": [
+          {
+            "temperatureC": 25,
+            "value": 148
+          },
+          {
+            "temperatureC": 100,
+            "value": 105
+          }
+        ]
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "silicon"
+      }
+    },
+    "bnSilicone": {
+      "kind": "solid",
+      "name": "BN/silicone pad, 40 vol%",
+      "densityKgPerM3": 1950,
+      "specificHeatJPerKgK": 1100,
+      "conductivity": {
+        "kind": "orthotropic",
+        "inPlaneWPerMK": 12.0,
+        "throughPlaneWPerMK": 4.2,
+        "throughPlaneAxis": [
+          0,
+          0,
+          1
+        ]
+      },
+      "source": {
+        "kind": "measured",
+        "method": "laser flash + DSC",
+        "note": "Batch 2026-09-B"
+      }
+    },
+    "copper": {
+      "kind": "solid",
+      "name": "Copper C110",
+      "densityKgPerM3": 8940,
+      "specificHeatJPerKgK": 385,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 388
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "copper-c110"
+      }
+    },
+    "water": {
+      "kind": "fluid",
+      "name": "Water",
+      "preset": "water"
+    }
+  },
+  "heatSources": [
+    {
+      "id": "gpuPower",
+      "body": "chip",
+      "powerW": 150
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "inlet",
+      "where": {
+        "kind": "port",
+        "id": "inletPort"
+      },
+      "condition": {
+        "kind": "inlet",
+        "temperatureC": 25,
+        "flow": {
+          "kind": "volumetric",
+          "litersPerMin": 1.0
+        }
+      }
+    },
+    {
+      "id": "outlet",
+      "where": {
+        "kind": "port",
+        "id": "outletPort"
+      },
+      "condition": {
+        "kind": "outlet",
+        "gaugePressurePa": 0
+      }
+    },
+    {
+      "id": "cover",
+      "where": {
+        "kind": "domainFace",
+        "face": "zMax"
+      },
+      "condition": {
+        "kind": "adiabatic"
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "between": [
+        "chip",
+        "tim"
+      ],
+      "resistance": {
+        "kind": "contactResistance",
+        "m2KPerW": 5e-06
+      }
+    },
+    {
+      "between": [
+        "tim",
+        "coldPlate"
+      ],
+      "resistance": {
+        "kind": "contactResistance",
+        "m2KPerW": 5e-06
+      }
+    }
+  ],
+  "physics": {
+    "time": {
+      "kind": "steady"
+    },
+    "flowRegime": "auto",
+    "gravity": {
+      "kind": "off"
+    },
+    "radiation": "none",
+    "initialTemperatureC": 25
+  },
+  "mesh": {
+    "mesher": "auto",
+    "resolution": "medium",
+    "maxCells": 3000000,
+    "boundaryLayers": true
+  },
+  "outputs": {
+    "metrics": [
+      "maxTemperature",
+      "thermalResistance",
+      "pressureDrop",
+      "outletTemperature"
+    ],
+    "probes": [
+      {
+        "name": "dieCenter",
+        "pointMm": [
+          0,
+          0,
+          0.4
+        ]
+      }
+    ]
+  },
+  "sweep": {
+    "parameters": [
+      {
+        "path": "/materials/bnSilicone/conductivity/throughPlaneWPerMK",
+        "values": [
+          2.1,
+          4.2,
+          8.0
+        ]
+      }
+    ]
+  },
+  "assumptions": [
+    {
+      "path": "/interfaces/0/resistance",
+      "source": "default",
+      "rationale": "Typical value for a pad under moderate clamping pressure; not measured."
+    },
+    {
+      "path": "/boundaries/2/condition",
+      "source": "default",
+      "rationale": "The cover is assumed insulated; little heat leaves through it."
+    },
+    {
+      "path": "/physics/flowRegime",
+      "source": "default",
+      "rationale": "Chosen from the channel Reynolds number at 1 L/min."
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+/** Controlled real STEP split and immutable provenance, without simulation. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { GeometryWorker } from "../src/engine/cad/worker.ts";
+const root = resolve(import.meta.dirname, "..");
+const envScript = process.env.THERMAL_GMSH_ENV ?? join(root, ".thermal-home/runtime/gmsh/gmsh-env.sh");
+if (!existsSync(envScript)) throw new Error("This test requires the installed gmsh runtime.");
+const dir = mkdtempSync(join(tmpdir(), "thermal-geometry-revision-"));
+const file = join(dir, "source.step");
+const sha = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const worker = new GeometryWorker(envScript);
+try {
+	execFileSync("bash", ["-c", '. "$1"; exec "${GMSH_PYTHON:-python3}" -I -B "$2" "$3"', "fixture", envScript, join(root, "scripts/dev/geometry-evidence-fixtures.py"), file], { stdio: "pipe" });
+	const original = readFileSync(file); const hash = sha(file);
+	const preview = await worker.previewSplit({ file, axis: "z", positionMm: 15 }, dir);
+	assert.equal(preview.before.bodies, 2); assert.equal(preview.after.bodies, 3);
+	assert.ok(preview.volumeRelativeDifference < 1e-10);
+	assert.equal(preview.pieces.length, 2);
+	assert.equal(preview.source.sha256, hash);
+	assert.equal(sha(file), hash);
+	const outputFile = join(dir, "revised.step");
+	assert.equal(existsSync(outputFile), false);
+	const request = { previewId: preview.previewId, sourceSha256: hash, outputFile };
+	const previewPath = join(dir, "geometry-revisions", `${preview.previewId}.json`);
+	const savedPreview = readFileSync(previewPath, "utf8");
+	const tampered = JSON.parse(savedPreview); tampered.job.positionMm = 14;
+	writeFileSync(previewPath, JSON.stringify(tampered));
+	await assert.rejects(worker.applySplit(request, dir), /no longer matches/);
+	writeFileSync(previewPath, savedPreview);
+	await assert.rejects(worker.applySplit({ ...request, outputFile: file }, dir), /different from the source/);
+	await assert.rejects(worker.applySplit({ ...request, outputFile: "../relative.step" }, dir), /absolute/);
+	await assert.rejects(worker.applySplit({ ...request, sourceSha256: "0".repeat(64) }, dir), /hash/);
+	await assert.rejects(worker.applySplit({ ...request, previewId: "../../escaped" }, dir), /preview ID/);
+	writeFileSync(file, Buffer.concat([original, Buffer.from("\n")]));
+	await assert.rejects(worker.applySplit(request, dir), /changed since preview/);
+	assert.equal(existsSync(outputFile), false);
+	writeFileSync(file, original);
+	const applied = await worker.applySplit(request, dir);
+	assert.equal(sha(file), hash); assert.equal(sha(outputFile), applied.outputSha256);
+	const metadata = JSON.parse(readFileSync(applied.metadataFile, "utf8"));
+	assert.equal(metadata.specApplied, false); assert.equal(metadata.outputUnits, "mm");
+	assert.equal(metadata.sourceFile, "source.step"); assert.equal(metadata.pathBase, "revision metadata directory"); assert.equal(metadata.source.sha256, hash);
+	assert.deepEqual(metadata.requiresRemapping, ["materials", "boundaries", "interfaces", "heatSources"]);
+	const probe = await worker.probe({ file: outputFile }, dir);
+	assert.equal(probe.totals.bodies, 3);
+	assert.ok(Math.abs(probe.totals.volumeMm3 - preview.before.volumeMm3) < 1e-3);
+	await assert.rejects(worker.applySplit(request, dir), /overwrite/);
+	assert.equal(sha(outputFile), applied.outputSha256);
+	for (const axis of ["x", "y"] as const) {
+		const other = await worker.previewSplit({ file, axis, positionMm: 5 }, dir);
+		assert.ok(other.after.bodies > other.before.bodies); assert.ok(other.volumeRelativeDifference < 1e-10);
+	}
+	await assert.rejects(worker.previewSplit({ file, axis: "z", positionMm: 100 }, dir), /does not split/);
+	const controller = new AbortController(); controller.abort();
+	await assert.rejects(worker.previewSplit({ file, axis: "z", positionMm: 15 }, dir, { signal: controller.signal }), /Stopped/);
+	await assert.rejects(worker.previewSplit({ file, axis: "z", positionMm: 15 }, dir, { timeoutMs: 1 }), /timed out/);
+	assert.equal(sha(file), hash);
+	console.log("ok  real STEP preview/apply, re-import volume/body validation, immutable source, hash binding, output/path rejection and remapping provenance");
+} finally { rmSync(dir, { recursive: true, force: true }); }

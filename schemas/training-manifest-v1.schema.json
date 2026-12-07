@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thermalsim:training-manifest-v1",
+  "title": "ThermalSim training-manifest-v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "modelId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "kind": {
+      "enum": [
+        "pod",
+        "neural-field"
+      ]
+    },
+    "groupBy": {
+      "enum": [
+        "trajectoryId",
+        "familyId"
+      ]
+    },
+    "fieldNames": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "T",
+          "U",
+          "p",
+          "p_rgh"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "parameterNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "nativePath": {
+            "type": "string",
+            "description": "Portable sealed native Case evidence; required by training. Re-export legacy snapshots to supply it."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "split": {
+            "enum": [
+              "train",
+              "validation"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "familyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "trajectoryId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          }
+        },
+        "required": [
+          "path",
+          "sha256",
+          "split"
+        ],
+        "additionalProperties": true
+      },
+      "minItems": 3
+    },
+    "options": {
+      "type": "object"
+    },
+    "reference": {
+      "type": "object"
+    },
+    "validationThresholds": {
+      "type": "object"
+    },
+    "datasetHash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "modelId",
+    "kind",
+    "groupBy",
+    "fieldNames",
+    "parameterNames",
+    "samples"
+  ],
+  "additionalProperties": false
+}

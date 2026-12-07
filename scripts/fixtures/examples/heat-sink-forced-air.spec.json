@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "0.1",
+  "title": "Aluminium fin heat sink in 3 m/s air, 40 W",
+  "scale": "device",
+  "runtime": {
+    "distribution": "esi",
+    "version": "v2512"
+  },
+  "geometry": {
+    "kind": "cad",
+    "file": "cad/heatsink.stl",
+    "format": "stl",
+    "units": "mm",
+    "unitsConfirmedByUser": true,
+    "bodies": [
+      {
+        "id": "heater",
+        "cadName": "heater",
+        "role": "solid",
+        "material": "aluminaHeater"
+      },
+      {
+        "id": "sink",
+        "cadName": "heatsink",
+        "role": "solid",
+        "material": "al6063"
+      }
+    ]
+  },
+  "fluidDomain": {
+    "kind": "enclosure",
+    "material": "air",
+    "paddingMm": {
+      "xMin": 40,
+      "xMax": 120,
+      "yMin": 10,
+      "yMax": 10,
+      "zMin": 0,
+      "zMax": 30
+    }
+  },
+  "materials": {
+    "aluminaHeater": {
+      "kind": "solid",
+      "name": "Alumina heater block",
+      "densityKgPerM3": 3900,
+      "specificHeatJPerKgK": 880,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 30
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "alumina-96"
+      }
+    },
+    "al6063": {
+      "kind": "solid",
+      "name": "Aluminium 6063-T5",
+      "densityKgPerM3": 2700,
+      "specificHeatJPerKgK": 900,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 209
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "al-6063-t5"
+      }
+    },
+    "air": {
+      "kind": "fluid",
+      "name": "Air",
+      "preset": "air"
+    }
+  },
+  "heatSources": [
+    {
+      "id": "heaterPower",
+      "body": "heater",
+      "powerW": 40
+    }
+  ],
+  "boundaries": [
+    {
+      "id": "inlet",
+      "where": {
+        "kind": "domainFace",
+        "face": "xMin"
+      },
+      "condition": {
+        "kind": "inlet",
+        "temperatureC": 25,
+        "flow": {
+          "kind": "velocity",
+          "mPerS": 3
+        }
+      }
+    },
+    {
+      "id": "outlet",
+      "where": {
+        "kind": "domainFace",
+        "face": "xMax"
+      },
+      "condition": {
+        "kind": "outlet",
+        "gaugePressurePa": 0
+      }
+    },
+    {
+      "id": "board",
+      "where": {
+        "kind": "domainFace",
+        "face": "zMin"
+      },
+      "condition": {
+        "kind": "adiabatic"
+      }
+    },
+    {
+      "id": "sideA",
+      "where": {
+        "kind": "domainFace",
+        "face": "yMin"
+      },
+      "condition": {
+        "kind": "symmetry"
+      }
+    },
+    {
+      "id": "sideB",
+      "where": {
+        "kind": "domainFace",
+        "face": "yMax"
+      },
+      "condition": {
+        "kind": "symmetry"
+      }
+    },
+    {
+      "id": "top",
+      "where": {
+        "kind": "domainFace",
+        "face": "zMax"
+      },
+      "condition": {
+        "kind": "symmetry"
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "between": [
+        "heater",
+        "sink"
+      ],
+      "resistance": {
+        "kind": "thinLayer",
+        "thicknessUm": 50,
+        "conductivityWPerMK": 3.5
+      }
+    }
+  ],
+  "physics": {
+    "time": {
+      "kind": "steady"
+    },
+    "flowRegime": "auto",
+    "gravity": {
+      "kind": "on",
+      "directionDown": [
+        0,
+        0,
+        -1
+      ]
+    },
+    "radiation": "none",
+    "initialTemperatureC": 25
+  },
+  "mesh": {
+    "mesher": "auto",
+    "resolution": "medium",
+    "maxCells": 2500000,
+    "boundaryLayers": true
+  },
+  "outputs": {
+    "metrics": [
+      "maxTemperature",
+      "thermalResistance",
+      "heatTransferCoefficient",
+      "pressureDrop"
+    ],
+    "probes": []
+  },
+  "assumptions": [
+    {
+      "path": "/fluidDomain/paddingMm",
+      "source": "default",
+      "rationale": "Enough space upstream and a long wake downstream so the outlet does not disturb the fins."
+    },
+    {
+      "path": "/boundaries/3/condition",
+      "source": "default",
+      "rationale": "Side walls treated as symmetry: the sink sits in a wide duct."
+    }
+  ]
+}

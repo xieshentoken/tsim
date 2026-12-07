@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Finite native neighbour transition job",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "candidateDir", "sourceStep", "sourceFreezeReceipt", "parentMesh", "parentReceipt", "parentMaterialAudit", "nativeCellEvidence", "nativeCellIndex", "regionName", "sourceBodyIndex", "sharedNativeFace", "extrusionAxis", "fitAxis", "direction", "layerDepthsMm"],
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^/"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  },
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "candidateDir": {"type": "string", "pattern": "^/", "description": "Must not exist. All outputs remain in this owned candidate directory."},
+    "sourceStep": {"$ref": "#/$defs/evidence"},
+    "sourceFreezeReceipt": {"$ref": "#/$defs/evidence", "description": "Native contact-audit freeze with sourceSha256, sourceBrepSha256 and sourceAssignments; source.brep is adjacent."},
+    "parentMesh": {"$ref": "#/$defs/evidence"},
+    "parentReceipt": {"$ref": "#/$defs/evidence", "description": "Matching source-bound candidate receipt with originMm, meshSha256 and nativeStrict.status=passed."},
+    "parentMaterialAudit": {"$ref": "#/$defs/evidence", "description": "Complete original CAD material audit containing the unique passed parent mesh case."},
+    "nativeCellEvidence": {"$ref": "#/$defs/evidence", "description": "Read-only nativeCellProbe result with world-mm face polygons, native centres, orientations and pointInCell."},
+    "nativeCellIndex": {"type": "integer", "minimum": 0},
+    "regionName": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "sourceBodyIndex": {"type": ["integer", "null"], "minimum": 0, "description": "Original zero-based native source body. Null only for explicit air."},
+    "sharedNativeFace": {"type": "integer", "minimum": 0},
+    "extrusionAxis": {"type": "integer", "enum": [0, 1, 2]},
+    "fitAxis": {"type": "integer", "enum": [0, 1, 2], "description": "Must differ from extrusionAxis."},
+    "direction": {"type": "integer", "enum": [-1, 1]},
+    "fitBothSides": {"type": "boolean", "default": false, "description": "Explicitly fit both finite native graph skins; complete projected coverage, non-overlap and strictly positive full-domain width are still required."},
+    "layerDepthsMm": {"type": "array", "minItems": 2, "maxItems": 1025, "items": {"type": "number", "minimum": 0}, "description": "Strictly increasing from zero to the measured native cell depth; no automatic replacement or truncation."}
+  }
+}

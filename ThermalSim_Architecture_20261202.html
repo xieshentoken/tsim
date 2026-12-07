@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<!-- Adapted from cathrynlavery/diagram-design, commit 8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6.
+Architecture grammar + template + offline validation scripts; custom ThermalSim skin.
+Palette source: src/app/renderer/styles/tokens.css. Typography uses local CJK fonts.
+MIT License
+
+Copyright (c) 2025 Cathryn Lavery
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="ThermalSim 0.2.0-rc.1 的实际代码架构、拓扑优化和加速计算路径，基于 diagram-design 制作。">
+<meta name="source-archive-sha256" content="e6dcb62bb5f700370b9d3f31320ea0635fdb8f439c6b5c120b80c92a35b201d3">
+<meta name="diagram-design-commit" content="8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6">
+<title>ThermalSim 应用架构 · 0.2.0-rc.1</title>
+<style>
+* {box-sizing:border-box}
+:root {--paper:#f4f7fb;--panel:#ffffff;--ink:#19273b;--muted:#5b6b80;--rule:#dce4ee;--accent:#c2410c;--accent-tint:#fff2e9;--link:#365987;--sans:'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;--serif:'Noto Serif CJK SC','Songti SC',serif;--mono:'Noto Sans Mono CJK SC','SFMono-Regular',Menlo,monospace}
+html {scroll-behavior:smooth}
+body {margin:0;background:var(--paper);color:var(--ink);font:15px/1.8 var(--sans)}
+a {color:var(--link);text-underline-offset:4px}
+a:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
+.frame {max-width:1408px;margin:0 auto;padding:36px 48px 48px;min-width:0}
+.topline {display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--rule);padding-bottom:18px;font:11px/1.5 var(--mono);letter-spacing:.12em;color:var(--muted)}
+.wordmark {font:600 14px/1.5 var(--sans);letter-spacing:.16em;color:var(--ink)}
+.intro {display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:56px;padding:52px 0 36px;align-items:end}
+.eyebrow {font:11px/1.5 var(--mono);letter-spacing:.12em;color:var(--accent);margin:0 0 12px}
+h1 {font:400 clamp(32px,3.4vw,48px)/1.35 var(--serif);margin:0 0 20px;letter-spacing:-.03em}
+.lead {max-width:820px;font-size:16px;color:var(--muted);margin:0}
+.meta {border-left:2px solid var(--rule);padding-left:20px;font-size:13px;color:var(--muted)}
+.meta p {margin:5px 0}
+.meta strong {display:inline-block;color:var(--ink);min-width:64px}
+nav {display:flex;gap:8px 28px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:13px}
+nav a {text-decoration:none;color:var(--ink)}
+nav span {color:var(--accent);font-family:var(--mono);margin-right:8px}
+section {margin-top:52px;scroll-margin-top:20px;min-width:0;max-width:100%}
+.sectionhead {display:flex;align-items:baseline;justify-content:space-between;gap:24px;margin-bottom:16px}
+h2 {font:600 22px/1.5 var(--sans);margin:0}
+.kicker {font:11px/1.5 var(--mono);letter-spacing:.08em;color:var(--muted)}
+.diagram-container {width:100%;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--rule);border-radius:8px;background:var(--paper)}
+svg {width:100%;min-width:1280px;display:block;height:auto}
+.caption {font-size:13px;color:var(--muted);margin:12px 0 24px}
+.notes {display:grid;grid-template-columns:1.25fr 1fr;gap:28px;border-top:1px solid var(--rule);padding-top:20px}
+.notes h3 {font-size:15px;margin:0 0 8px}
+.notes p {font-size:14px;color:var(--muted);margin:0}
+.callout {border-left:3px solid var(--accent);padding-left:18px}
+.table-wrap {width:100%;max-width:100%;overflow-x:auto;border-top:1px solid var(--rule)}
+table {border-collapse:collapse;width:100%;font-size:13px;text-align:left}
+th {font-weight:600;background:#edf2f7;color:var(--ink)}
+th,td {padding:14px 16px;border-bottom:1px solid var(--rule);vertical-align:top}
+th:first-child,td:first-child {padding-left:0}
+th:first-child {padding-left:12px}
+td:first-child {width:19%;min-width:132px}
+td:nth-child(2) {width:46%}
+td strong {display:block;font-size:14px}
+code {font:11px/1.7 var(--mono);overflow-wrap:anywhere;background:#eaf0f6;padding:1px 3px;border-radius:2px}
+.id {display:block;font:10px/1.7 var(--mono);color:var(--accent);margin-bottom:3px}
+.contract {margin:0 0 28px}
+.contract td:nth-child(2) {width:40%}
+.scope {font-size:13px;color:var(--muted);margin:22px 0 0}
+footer {border-top:1px solid var(--rule);margin-top:44px;padding-top:20px;font-size:12px;color:var(--muted)}
+footer p {margin:8px 0}
+.fingerprint {font:10px/1.8 var(--mono);overflow-wrap:anywhere}
+.status {display:inline-block;border:1px solid var(--rule);padding:3px 8px;border-radius:4px;font-size:11px;margin-top:12px}
+@media(max-width:800px) {.frame{padding:24px 20px 32px}.intro{grid-template-columns:1fr;gap:24px;padding:32px 0}.meta{display:flex;flex-wrap:wrap;gap:8px 20px}.sectionhead{display:block}.kicker{display:block;margin-top:6px}.notes{grid-template-columns:1fr;gap:18px}section{margin-top:36px}.topline{font-size:9px}table{min-width:720px}}
+@media(prefers-reduced-motion:reduce) {html{scroll-behavior:auto}}
+@media print {@page{size:A4 landscape;margin:12mm}body{font-size:11px;background:white}.frame{max-width:none;padding:0}.intro{padding:20px 0}nav{display:none}section{break-before:page;margin-top:0}.diagram-container{overflow-x:visible;border:0}svg{min-width:0;width:100%}.notes{break-inside:avoid}.table-wrap{overflow-x:visible}table{min-width:0}tr{break-inside:avoid}footer{break-inside:avoid}a{color:inherit}}
+</style>
+</head>
+<body>
+<main class="frame">
+<div class="topline"><span class="wordmark">THERMALSIM</span><span>SYSTEM ARCHITECTURE / 2026.12.02</span></div>
+<header class="intro">
+<div><p class="eyebrow">DESKTOP · NUMERICAL ENGINES · DESIGN ITERATION</p><h1>ThermalSim 应用架构</h1><p class="lead">两条操作入口，共用数值执行体系。拓扑优化生成可制造候选；历史场与模型提供初始场；完整 CFD 与验收检查形成最终数值证据。</p></div>
+<div class="meta"><p><strong>代码基线</strong>0.2.0-rc.1</p><p><strong>图形规范</strong>diagram-design 2.6</p><p><strong>内容范围</strong>现有应用 + P0–P3</p><p><strong>文件形式</strong>离线 HTML / 内联 SVG</p></div>
+</header>
+<nav aria-label="文档目录"><a href="#overview-section"><span>01</span>应用总览</a><a href="#topology-section"><span>02</span>拓扑优化</a><a href="#acceleration-section"><span>03</span>计算加速</a><a href="#contracts-section"><span>04</span>契约与代码索引</a></nav>
+
+<section id="overview-section"><div class="sectionhead"><h2>系统如何组织</h2><span class="kicker">9 NODES / 11 CONNECTIONS</span></div><div class="diagram-container" tabindex="0" role="region" aria-label="应用总览，可横向滚动"><svg id="thermalsim-overview" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="thermalsim-overview-title thermalsim-overview-desc" data-size-preset="slide-16x9" data-grammar="architecture">
+<title id="thermalsim-overview-title">01 / 应用架构总览</title>
+<desc id="thermalsim-overview-desc">ThermalSim 桌面界面、主进程、AI 工具、研究运行器、数值引擎和可选云端路径的实际连接。</desc>
+<defs>
+<marker id="thermalsim-overview-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b6b80"/></marker>
+<marker id="thermalsim-overview-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+<marker id="thermalsim-overview-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#365987"/></marker>
+</defs>
+<rect x="0" y="0" width="1280" height="720" fill="#f4f7fb"/>
+
+<text x="40" y="60" fill="#19273b" font-size="40" font-weight="400" font-family="Noto Serif CJK SC, Songti SC, serif" text-anchor="start">01 / 应用架构总览</text>
+<text x="40" y="92" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">界面和 AI 工具并行进入执行体系；箭头表示主要调用或产物流，返回事件与状态省略。</text>
+<rect x="40" y="136" width="328" height="496" rx="8" fill="#eef2f7"/>
+<text x="56" y="164" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">入口与研究</text>
+<rect x="432" y="136" width="328" height="496" rx="8" fill="#eef2f7"/>
+<text x="448" y="164" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">调度与本地计算</text>
+<rect x="912" y="136" width="328" height="496" rx="8" fill="#eef2f7"/>
+<text x="928" y="164" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">依赖与项目资产</text>
+<path data-edge-id="ui-ipc" d="M344 228 H456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="main-agent" d="M520 272 V288 Q520 296 512 296 H212 Q204 296 204 304 V360" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="gui-engine" d="M640 272 V360" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="agent-engine" d="M344 404 H456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="agent-study" d="M204 448 V536" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="study-engine" d="M344 580 H384 Q392 580 392 572 V488 Q392 480 400 480 H512 Q520 480 520 472 V448" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="engine-local" d="M624 448 V536" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="engine-cad" d="M736 404 H936" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="local-results" d="M736 580 H936" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow)"/>
+<path data-edge-id="main-cloud" d="M736 228 H936" fill="none" stroke="#365987" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow-link)" stroke-dasharray="5,4"/>
+<path data-edge-id="cloud-import" d="M1216 228 H1232 Q1240 228 1240 236 V572 Q1240 580 1232 580 H1216" fill="none" stroke="#365987" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-overview-arrow-link)" stroke-dasharray="5,4"/>
+<rect x="376" y="204" width="48" height="14" rx="2" fill="#f4f7fb"/>
+<text x="400.0" y="215" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">IPC</text>
+<rect x="308" y="272" width="48" height="14" rx="2" fill="#f4f7fb"/>
+<text x="332.0" y="283" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">对话</text>
+<rect x="648" y="300" width="84" height="14" rx="2" fill="#f4f7fb"/>
+<text x="690.0" y="311" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">界面工作流</text>
+<rect x="364" y="380" width="72" height="14" rx="2" fill="#f4f7fb"/>
+<text x="400.0" y="391" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">单项工具</text>
+<rect x="212" y="484" width="72" height="14" rx="2" fill="#f4f7fb"/>
+<text x="248.0" y="495" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">研究工具</text>
+<rect x="300" y="496" width="84" height="14" rx="2" fill="#f4f7fb"/>
+<text x="342.0" y="507" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">批量计算</text>
+<rect x="632" y="484" width="72" height="14" rx="2" fill="#f4f7fb"/>
+<text x="668.0" y="495" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">本地执行</text>
+<rect x="784" y="380" width="104" height="14" rx="2" fill="#f4f7fb"/>
+<text x="836.0" y="391" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">几何 / 网格</text>
+<rect x="788" y="556" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="836.0" y="567" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">结果与检查</text>
+<rect x="788" y="204" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="836.0" y="215" fill="#365987" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">提交作业</text>
+<rect x="1072" y="484" width="160" height="14" rx="2" fill="#f4f7fb"/>
+<text x="1152.0" y="495" fill="#365987" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">下载后本地验收 / 导入</text>
+<g data-node-id="overview-ui" data-kind="normal">
+<rect x="64" y="184" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="184" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="300" y="196" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="316.0" y="205" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">UI</text>
+<text x="84" y="212" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">桌面界面</text>
+<text x="84" y="234" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Electron · React · vtk.js</text>
+<text x="84" y="256" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">项目 / 几何 / 任务 / 结果</text>
+</g>
+<g data-node-id="overview-main" data-kind="normal">
+<rect x="456" y="184" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="184" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="692" y="196" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="708.0" y="205" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">MAIN</text>
+<text x="476" y="212" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">主进程与工作流</text>
+<text x="476" y="234" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Electron main · IPC</text>
+<text x="476" y="256" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">准备 / 启动 / 验收 / 状态管理</text>
+</g>
+<g data-node-id="overview-cloud" data-kind="optional">
+<rect x="936" y="184" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="184" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="1172" y="196" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1188.0" y="205" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">EXT</text>
+<text x="956" y="212" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">可选云任务</text>
+<text x="956" y="234" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Colab CPU · OpenFOAM</text>
+<text x="956" y="256" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">稳态热分析；fresh 导出路径</text>
+</g>
+<g data-node-id="overview-agent" data-kind="normal">
+<rect x="64" y="360" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="360" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="300" y="372" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="316.0" y="381" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">AI</text>
+<text x="84" y="388" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">Pi 会话与工具</text>
+<text x="84" y="410" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">session · tools</text>
+<text x="84" y="432" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">对话 → 结构化请求与工具调用</text>
+</g>
+<g data-node-id="overview-engines" data-kind="accent">
+<rect x="456" y="360" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="360" width="280" height="88" rx="8" fill="#fff2e9" stroke="#c2410c" stroke-width="1"/>
+<rect x="692" y="372" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="708.0" y="381" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">CORE</text>
+<text x="476" y="388" fill="#c2410c" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">统一引擎接口</text>
+<text x="476" y="410" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Engines · solverFor</text>
+<text x="476" y="432" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">OpenFOAM / CalculiX / coupled</text>
+</g>
+<g data-node-id="overview-cad" data-kind="normal">
+<rect x="936" y="360" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="360" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="1172" y="372" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1188.0" y="381" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">CAD</text>
+<text x="956" y="388" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">几何与网格工具</text>
+<text x="956" y="410" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Python · OCP · Gmsh</text>
+<text x="956" y="432" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">STEP / 区域 / 网格；含其他划网分支</text>
+</g>
+<g data-node-id="overview-study" data-kind="normal">
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="292" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="312.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">STUDY</text>
+<text x="84" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">研究运行器</text>
+<text x="84" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Study / Topology runners</text>
+<text x="84" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">参数研究、二维候选与三维验证</text>
+</g>
+<g data-node-id="overview-local" data-kind="normal">
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="684" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="704.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">SOLVE</text>
+<text x="476" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">本地数值求解</text>
+<text x="476" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">OpenFOAM · CalculiX</text>
+<text x="476" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">OpenFOAM 稳态初场；单向热应力耦合</text>
+</g>
+<g data-node-id="overview-files" data-kind="store">
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#edf2f7" stroke="#aebccd" stroke-width="1"/>
+<line x1="952" y1="544" x2="1200" y2="544" stroke="#aebccd" stroke-width="1"/>
+<rect x="1164" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1184.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">FILES</text>
+<text x="956" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">项目文件与证据</text>
+<text x="956" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">case · fields · receipts</text>
+<text x="956" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">指标 / 场 / 验收记录 / 模型制品</text>
+</g>
+<line x1="40" y1="664" x2="1240" y2="664" stroke="#dce4ee"/>
+<line x1="48" y1="692" x2="84" y2="692" stroke="#5b6b80" stroke-width="1.3"/>
+<text x="96" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">实线：已实现的主调用 / 产物流</text>
+<line x1="476" y1="692" x2="512" y2="692" stroke="#5b6b80" stroke-width="1.1" stroke-dasharray="5,4"/>
+<text x="524" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">虚线：按需选择的云执行分支</text>
+<text x="1240" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="end">分区按职责归纳，非独立服务</text>
+</svg></div>
+<p class="caption">图 01 · 按职责归纳模块。桌面、主进程、Python worker 和求解器具有实际进程边界；分区不表示微服务。状态、日志、图像与数值结果通过主进程回到界面。</p>
+<div class="notes"><div class="callout"><h3>AI 工具与直接工作流同时存在</h3><p>界面可通过 IPC 直接准备、启动和验收计算。Pi 工具还可以调用工作流、统一引擎或研究运行器。二维拓扑 Python 循环属于研究运行器内部；参数 Study 和三维候选验证才调用统一引擎。</p></div><div><h3>云求解与外部模型服务用途不同</h3><p>Colab 分支执行稳态 OpenFOAM 热分析，采用 fresh 导出；PhysicsNeMo 服务只参与可选模型推理，见图 03。OpenFOAM 温度到 CalculiX 应力为单向顺序耦合。</p></div></div>
+</section>
+
+<section id="topology-section"><div class="sectionhead"><h2>拓扑优化在哪里进入应用</h2><span class="kicker">8 NODES / 9 CONNECTIONS</span></div><div class="diagram-container" tabindex="0" role="region" aria-label="拓扑优化架构，可横向滚动"><svg id="thermalsim-topology" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="thermalsim-topology-title thermalsim-topology-desc" data-size-preset="slide-16x9" data-grammar="architecture">
+<title id="thermalsim-topology-title">02 / 拓扑优化与三维复核</title>
+<desc id="thermalsim-topology-desc">冻结源板和工况，经过二维流热优化、制造检查与 STEP 导出，再另行进行独立三维验证和可选基线校准。</desc>
+<defs>
+<marker id="thermalsim-topology-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b6b80"/></marker>
+<marker id="thermalsim-topology-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+<marker id="thermalsim-topology-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#365987"/></marker>
+</defs>
+<rect x="0" y="0" width="1280" height="720" fill="#f4f7fb"/>
+
+<text x="40" y="60" fill="#19273b" font-size="40" font-weight="400" font-family="Noto Serif CJK SC, Songti SC, serif" text-anchor="start">02 / 拓扑优化与三维复核</text>
+<text x="40" y="92" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">二维研究和三维验证是独立任务；候选不会自动采用，基线校准需在新研究中显式选择。</text>
+<rect x="40" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="56" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">源输入与校准依据</text>
+<rect x="432" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="448" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">二维候选研究</text>
+<rect x="912" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="928" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">独立三维验证</text>
+<path data-edge-id="source-study" d="M344 244 H456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="study-manufacture" d="M640 288 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="manufacture-artifacts" d="M640 456 V536" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="candidates-new-validation" d="M736 580 H832 Q840 580 840 572 V328 Q840 320 848 320 H1024 Q1032 320 1032 312 V288" fill="none" stroke="#5b6b80" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)" stroke-dasharray="5,4"/>
+<path data-edge-id="source-validation" d="M204 200 V136 Q204 128 212 128 H1072 Q1080 128 1080 136 V200" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="prepare-cfd" d="M1080 288 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="cfd-judge" d="M1080 456 V536" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)"/>
+<path data-edge-id="baseline-calibration" d="M1080 624 V640 Q1080 648 1072 648 H212 Q204 648 204 640 V624" fill="none" stroke="#5b6b80" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)" stroke-dasharray="5,4"/>
+<path data-edge-id="calibration-new-study" d="M204 536 V328 Q204 320 212 320 H512 Q520 320 520 312 V288" fill="none" stroke="#5b6b80" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-topology-arrow)" stroke-dasharray="5,4"/>
+<rect x="364" y="220" width="72" height="14" rx="2" fill="#f4f7fb"/>
+<text x="400.0" y="231" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">冻结输入</text>
+<rect x="648" y="324" width="84" height="14" rx="2" fill="#f4f7fb"/>
+<text x="690.0" y="335" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">CNC 筛选</text>
+<rect x="648" y="492" width="72" height="14" rx="2" fill="#f4f7fb"/>
+<text x="684.0" y="503" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">发布制品</text>
+<rect x="848" y="484" width="144" height="14" rx="2" fill="#f4f7fb"/>
+<text x="920.0" y="495" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">另行确认三维验证</text>
+<rect x="568" y="104" width="144" height="14" rx="2" fill="#f4f7fb"/>
+<text x="640.0" y="115" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">原工况与热面</text>
+<rect x="1088" y="324" width="108" height="14" rx="2" fill="#f4f7fb"/>
+<text x="1142.0" y="335" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">独立 Case</text>
+<rect x="1088" y="492" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="1136.0" y="503" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">完整检查</text>
+<rect x="572" y="628" width="136" height="14" rx="2" fill="#f4f7fb"/>
+<text x="640.0" y="639" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">仅已验收原板</text>
+<rect x="68" y="416" width="128" height="14" rx="2" fill="#f4f7fb"/>
+<text x="132.0" y="427" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">新研究可选校准</text>
+<g data-node-id="topology-source" data-kind="normal">
+<rect x="64" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="200" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="292" y="212" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="312.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">INPUT</text>
+<text x="84" y="228" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">冻结的源 Case</text>
+<text x="84" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">STEP · SimulationSpec</text>
+<text x="84" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">材料 / 边界 / 热源 / 工况</text>
+</g>
+<g data-node-id="topology-2d" data-kind="accent">
+<rect x="456" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="200" width="280" height="88" rx="8" fill="#fff2e9" stroke="#c2410c" stroke-width="1"/>
+<rect x="692" y="212" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="708.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">2D</text>
+<text x="476" y="228" fill="#c2410c" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">二维拓扑研究</text>
+<text x="476" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Topology runner · Python</text>
+<text x="476" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">深度平均流热 · 离散伴随 · MMA</text>
+</g>
+<g data-node-id="topology-cad" data-kind="normal">
+<rect x="456" y="368" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="368" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="692" y="380" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="708.0" y="389" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">CAD</text>
+<text x="476" y="396" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">制造与几何检查</text>
+<text x="476" y="418" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">OCP / Gmsh</text>
+<text x="476" y="440" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">刀径 / 肋厚 / 保护区 / STEP 回读</text>
+</g>
+<g data-node-id="topology-artifacts" data-kind="store">
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#edf2f7" stroke="#aebccd" stroke-width="1"/>
+<line x1="472" y1="544" x2="720" y2="544" stroke="#aebccd" stroke-width="1"/>
+<rect x="684" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="704.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">FILES</text>
+<text x="476" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">候选与研究制品</text>
+<text x="476" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">STEP · NPZ · checkpoint</text>
+<text x="476" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">最多 5 个候选；三维性能待验证</text>
+</g>
+<g data-node-id="topology-prepare" data-kind="normal">
+<rect x="936" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="200" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="1172" y="212" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1188.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">3D</text>
+<text x="956" y="228" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">三维准备与确认</text>
+<text x="956" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">ValidationRunner</text>
+<text x="956" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">原板与候选：各自独立 Case</text>
+</g>
+<g data-node-id="topology-cfd" data-kind="accent">
+<rect x="936" y="368" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="368" width="280" height="88" rx="8" fill="#fff2e9" stroke="#c2410c" stroke-width="1"/>
+<rect x="1164" y="380" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1184.0" y="389" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">SOLVE</text>
+<text x="956" y="396" fill="#c2410c" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">严格网格与 CHT</text>
+<text x="956" y="418" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">OpenFOAM · full CFD</text>
+<text x="956" y="440" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">初场 → 输入封存 → 完整求解</text>
+</g>
+<g data-node-id="topology-judgment" data-kind="normal">
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="1160" y="548" width="44" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1182.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">RESULT</text>
+<text x="956" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">三维验收与比较</text>
+<text x="956" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">checks · metrics · receipt</text>
+<text x="956" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">数值通过与工程改善分别判定</text>
+</g>
+<g data-node-id="topology-calibration" data-kind="optional">
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="300" y="548" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="316.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">REF</text>
+<text x="84" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">可选基线校准</text>
+<text x="84" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">calibrationValidationId</text>
+<text x="84" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">仅使用同源且已验收的原板</text>
+</g>
+<line x1="40" y1="664" x2="1240" y2="664" stroke="#dce4ee"/>
+<line x1="48" y1="692" x2="84" y2="692" stroke="#5b6b80" stroke-width="1.3"/>
+<text x="96" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">实线：任务内调用 / 数据依赖</text>
+<line x1="476" y1="692" x2="512" y2="692" stroke="#5b6b80" stroke-width="1.1" stroke-dasharray="5,4"/>
+<text x="524" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">虚线：另行发起或选配</text>
+<text x="1240" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="end">二维伴随循环不调用三维 CFD</text>
+</svg></div>
+<p class="caption">图 02 · <code>run_topology_study</code> 生成研究制品；<code>validate_topology_candidates</code> 另行准备、确认和启动三维计算。二维研究内部保留场、梯度、历史和检查点。</p>
+<div class="notes"><div class="callout"><h3>加速接在三维验证的求解前</h3><p>原板与候选先创建独立 Case，检查保护区、热面绑定和严格网格，再按图 03 准备初场。POD 或 DeepONet 没有接管二维伴随梯度，也没有取代候选的三维性能判断。</p></div><div><h3>校准与改善结论分别管理</h3><p>已验收原板可供后续同源研究校准。三维结果不会自动触发下一轮研究或采用候选。缺少比较不确定度时，数值验证通过仍可能对应“工程改善待定”。</p></div></div>
+</section>
+
+<section id="acceleration-section"><div class="sectionhead"><h2>历史数据如何帮助下一次计算</h2><span class="kicker">9 NODES / 12 CONNECTIONS</span></div><div class="diagram-container" tabindex="0" role="region" aria-label="计算加速架构，可横向滚动"><svg id="thermalsim-acceleration" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="thermalsim-acceleration-title thermalsim-acceleration-desc" data-size-preset="slide-16x9" data-grammar="architecture">
+<title id="thermalsim-acceleration-title">03 / 数值数据与加速计算</title>
+<desc id="thermalsim-acceleration-desc">合格数值快照用于历史场映射或显式模型训练，模型和历史场只生成后续完整 CFD 的初值，并受数据身份与适用域约束。</desc>
+<defs>
+<marker id="thermalsim-acceleration-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b6b80"/></marker>
+<marker id="thermalsim-acceleration-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+<marker id="thermalsim-acceleration-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#365987"/></marker>
+</defs>
+<rect x="0" y="0" width="1280" height="720" fill="#f4f7fb"/>
+
+<text x="40" y="60" fill="#19273b" font-size="40" font-weight="400" font-family="Noto Serif CJK SC, Songti SC, serif" text-anchor="start">03 / 数值数据与加速计算</text>
+<text x="40" y="92" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">本地稳态 OpenFOAM 路径：网格准备 → 初场准备 → 输入封存 → 完整求解与验收。</text>
+<rect x="40" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="56" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">本次全阶计算</text>
+<rect x="432" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="448" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">数据契约与复用</text>
+<rect x="912" y="144" width="328" height="488" rx="8" fill="#eef2f7"/>
+<text x="928" y="172" fill="#5b6b80" font-size="14" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">模型与可选服务</text>
+<path data-edge-id="mesh-init" d="M204 288 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="init-cfd" d="M204 456 V536" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="cfd-snapshot" d="M344 580 H456" fill="none" stroke="#5b6b80" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)" stroke-dasharray="5,4"/>
+<path data-edge-id="snapshot-train" d="M736 580 H936" fill="none" stroke="#5b6b80" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)" stroke-dasharray="5,4"/>
+<path data-edge-id="train-registry" d="M1080 536 V456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="model-init" d="M936 404 H824 Q816 404 816 396 V336 Q816 328 808 328 H296 Q288 328 288 336 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="snapshot-history" d="M596 536 V456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="history-init" d="M456 412 H344" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="external-provider" d="M1080 368 V288" fill="none" stroke="#365987" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow-link)" stroke-dasharray="5,4"/>
+<path data-edge-id="case-contract" d="M344 244 H456" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="contract-model" d="M736 244 H848 Q856 244 856 252 V312 Q856 320 864 320 H1004 Q1012 320 1012 328 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<path data-edge-id="contract-history" d="M596 288 V320 A8 8 0 0 0 596 336 V368" fill="none" stroke="#5b6b80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#thermalsim-acceleration-arrow)"/>
+<rect x="68" y="324" width="128" height="14" rx="2" fill="#f4f7fb"/>
+<text x="132.0" y="335" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">目标网格</text>
+<rect x="68" y="492" width="128" height="14" rx="2" fill="#f4f7fb"/>
+<text x="132.0" y="503" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">实际初场</text>
+<rect x="352" y="556" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="400.0" y="567" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">按设置归档</text>
+<rect x="792" y="556" width="88" height="14" rx="2" fill="#f4f7fb"/>
+<text x="836.0" y="567" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">显式训练</text>
+<rect x="1088" y="492" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="1136.0" y="503" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">验证版本</text>
+<rect x="652" y="304" width="144" height="14" rx="2" fill="#f4f7fb"/>
+<text x="724.0" y="315" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">合格预测初场</text>
+<rect x="604" y="492" width="120" height="14" rx="2" fill="#f4f7fb"/>
+<text x="664.0" y="503" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">参考数值场</text>
+<rect x="360" y="388" width="80" height="14" rx="2" fill="#f4f7fb"/>
+<text x="400.0" y="399" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">历史初场</text>
+<rect x="1088" y="324" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="1136.0" y="335" fill="#365987" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">外部推理</text>
+<rect x="360" y="220" width="88" height="14" rx="2" fill="#f4f7fb"/>
+<text x="404.0" y="231" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">目标信息</text>
+<rect x="768" y="272" width="80" height="14" rx="2" fill="#f4f7fb"/>
+<text x="808.0" y="283" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">目标请求</text>
+<rect x="604" y="344" width="96" height="14" rx="2" fill="#f4f7fb"/>
+<text x="652.0" y="355" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="middle">身份约束</text>
+<g data-node-id="accel-case" data-kind="normal">
+<rect x="64" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="200" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="300" y="212" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="316.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">CASE</text>
+<text x="84" y="228" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">新 Case 与网格</text>
+<text x="84" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Workflow / Study / 3D</text>
+<text x="84" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">可选网格复用；仍执行网格检查</text>
+</g>
+<g data-node-id="accel-init" data-kind="accent">
+<rect x="64" y="368" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="368" width="280" height="88" rx="8" fill="#fff2e9" stroke="#c2410c" stroke-width="1"/>
+<rect x="300" y="380" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="316.0" y="389" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">INIT</text>
+<text x="84" y="396" fill="#c2410c" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">初始场准备</text>
+<text x="84" y="418" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">fresh / history / model</text>
+<text x="84" y="440" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">不适用时恢复 fresh；保留边界</text>
+</g>
+<g data-node-id="accel-cfd" data-kind="accent">
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="64" y="536" width="280" height="88" rx="8" fill="#fff2e9" stroke="#c2410c" stroke-width="1"/>
+<rect x="292" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="312.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">SOLVE</text>
+<text x="84" y="564" fill="#c2410c" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">封存、CFD 与验收</text>
+<text x="84" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">run-inputs → OpenFOAM</text>
+<text x="84" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">完整求解 / 收敛 / 守恒检查</text>
+</g>
+<g data-node-id="accel-snapshot" data-kind="store">
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="536" width="280" height="88" rx="8" fill="#edf2f7" stroke="#aebccd" stroke-width="1"/>
+<line x1="472" y1="544" x2="720" y2="544" stroke="#aebccd" stroke-width="1"/>
+<rect x="684" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="704.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">FILES</text>
+<text x="476" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">不可变数值快照</text>
+<text x="476" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">native fields + manifest</text>
+<text x="476" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">仅 reference 可进入训练清单</text>
+</g>
+<g data-node-id="accel-training" data-kind="normal">
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="536" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="1164" y="548" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1184.0" y="557" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">TRAIN</text>
+<text x="956" y="564" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">训练与独立验证</text>
+<text x="956" y="586" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">Python worker</text>
+<text x="956" y="608" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">POD / 几何条件 DeepONet</text>
+</g>
+<g data-node-id="accel-model" data-kind="normal">
+<rect x="936" y="368" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="368" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="1164" y="380" width="40" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1184.0" y="389" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">MODEL</text>
+<text x="956" y="396" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">模型准入与推理</text>
+<text x="956" y="418" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">registry · hash · coverage</text>
+<text x="956" y="440" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">验证版本 / 适用域 / 字段检查</text>
+</g>
+<g data-node-id="accel-history" data-kind="normal">
+<rect x="456" y="368" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="368" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="692" y="380" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="708.0" y="389" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">MAP</text>
+<text x="476" y="396" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">历史场映射</text>
+<text x="476" y="418" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">same mesh / bounded IDW</text>
+<text x="476" y="440" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">同一几何；同网格或受限异网格</text>
+</g>
+<g data-node-id="accel-contract" data-kind="normal">
+<rect x="456" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="456" y="200" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1"/>
+<rect x="680" y="212" width="44" height="12" rx="2" fill="#f4f7fb"/>
+<text x="702.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">SCHEMA</text>
+<text x="476" y="228" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">身份与物理契约</text>
+<text x="476" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">CAD · mesh · physics · SI</text>
+<text x="476" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">参数 / 区域 / 单元顺序 / 哈希</text>
+</g>
+<g data-node-id="accel-external" data-kind="optional">
+<rect x="936" y="200" width="280" height="88" rx="8" fill="#f4f7fb"/>
+<rect x="936" y="200" width="280" height="88" rx="8" fill="#ffffff" stroke="#aebccd" stroke-width="1" stroke-dasharray="5,4"/>
+<rect x="1172" y="212" width="32" height="12" rx="2" fill="#f4f7fb"/>
+<text x="1188.0" y="221" fill="#5b6b80" font-size="8" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="middle">EXT</text>
+<text x="956" y="228" fill="#19273b" font-size="16" font-weight="600" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">PhysicsNeMo 适配</text>
+<text x="956" y="250" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans Mono CJK SC, SFMono-Regular, Menlo, monospace" text-anchor="start">HTTP / TorchScript</text>
+<text x="956" y="272" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">需自有权重与显式配置；可选 GPU</text>
+</g>
+<line x1="40" y1="664" x2="1240" y2="664" stroke="#dce4ee"/>
+<line x1="48" y1="692" x2="84" y2="692" stroke="#5b6b80" stroke-width="1.3"/>
+<text x="96" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">实线：主流程 / 已启用策略的调用</text>
+<line x1="476" y1="692" x2="512" y2="692" stroke="#5b6b80" stroke-width="1.1" stroke-dasharray="5,4"/>
+<text x="524" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="start">虚线：按设置或请求触发的支路</text>
+<text x="1240" y="696" fill="#5b6b80" font-size="12" font-weight="400" font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" text-anchor="end">预测初场 ≠ 最终数值解</text>
+</svg></div>
+<p class="caption">图 03 · <code>prepareInitialization</code> 已接入常规工作流、参数 Study 和拓扑三维验证。外部服务的响应返回模型客户端；图中省略响应箭头。上方短弧表示两条线交叉，不表示汇合。</p>
+<div class="table-wrap"><table><thead><tr><th>路径</th><th>实际作用</th><th>应用边界</th></tr></thead><tbody>
+<tr><td><strong>网格复用</strong></td><td>按兼容键与摘要复用网格，目标 Case 仍生成本次边界并执行网格检查。</td><td>独立于模型训练。拓扑变化或身份不匹配时可能无法复用。</td></tr>
+<tr><td><strong>history</strong></td><td>同网格复制，或同一物理几何内进行受限 IDW 初值映射。</td><td>不是时间续算；不同拓扑不能直接采用此映射。</td></tr>
+<tr><td><strong>POD</strong></td><td>体积加权模态分解与参数回归，重建初始场。</td><td>同网格、区域、单元顺序、坐标与体积。</td></tr>
+<tr><td><strong>DeepONet</strong></td><td>实际可训练的 NumPy 几何条件网络，在目标网格坐标预测场。</td><td>限定物理族、参数、区域和几何覆盖范围；越界回退。</td></tr>
+<tr><td><strong>PhysicsNeMo</strong></td><td>显式配置的 HTTP provider；外部 TorchScript 服务可选择 GPU。</td><td>需自有且经过验证的权重；GPU 路径尚无本包实测通过证据。</td></tr>
+</tbody></table></div>
+<p class="scope">默认策略为 <code>fresh</code>，自动归档和网格复用默认关闭。训练由明确请求触发，系统不会随样本增加自动重训。是否更快，需要在相同物理与验收要求下测量全流程耗时；模型误差验证不能替代 CFD 守恒和终态检查。</p>
+</section>
+
+<section id="contracts-section"><div class="sectionhead"><h2>数据契约与代码索引</h2><span class="kicker">SOURCE-BOUND / VERSIONED / TRACEABLE</span></div>
+<div class="table-wrap contract"><table><thead><tr><th>交接对象</th><th>必须携带的身份或数据</th><th>关键约束</th></tr></thead><tbody>
+<tr><td><strong>工况与源几何</strong></td><td><code>SimulationSpec</code>、STEP 摘要、材料、热源、边界与区域绑定。</td><td>原 spec 版本为 <code>0.1</code>；数值交换契约为 <code>schemaVersion=1</code>，两者分别维护。</td></tr>
+<tr><td><strong>运行输入</strong></td><td>初始化回执、<code>runId</code>、输入摘要、<code>run-inputs.json</code>。</td><td>先完成初场准备，再封存输入。求解后的修改不能重写旧输出的来源。</td></tr>
+<tr><td><strong>数值快照</strong></td><td>CAD / mesh / physics / inputs 身份，单元中心、体积、顺序与原生字段。</td><td>坐标 m，温度 K，速度 m/s，压力 Pa；七维量纲与分量长度均校验。</td></tr>
+<tr><td><strong>训练与模型</strong></td><td><code>familyId</code>、<code>trajectoryId</code>、明确样本划分、模型/权重/验证摘要。</td><td>按整条轨迹或明确分组留出；不混用同组训练与验证样本。</td></tr>
+<tr><td><strong>质量与结果</strong></td><td><code>reference / warning / rejected</code>、完整检查与可读原因。</td><td>仅合格参考数值解作为默认训练标签；预测初值不直接进入参考库。</td></tr>
+</tbody></table></div>
+<p class="caption">下列路径相对于本次 <code>thermal-sim-app</code> 源码包根目录。图形合并了错误分支、事件回传和部分后处理细节；代码索引用于进一步核对。</p>
+<div class="table-wrap"><table><thead><tr><th>模块</th><th>实现位置</th><th>图中含义</th></tr></thead><tbody><tr><td><span class="id">A01</span><strong>界面、IPC 与会话</strong></td><td><code>src/app/renderer/workspace/useWorkspaceSession.ts</code><br><code>src/app/preload/preload.ts</code><br><code>src/app/main/main.ts</code><br><code>src/agent/session.ts</code></td><td>GUI 工作流与 Pi 工具并行；显示数据通过主进程回传。</td></tr>
+<tr><td><span class="id">A02</span><strong>工作流与引擎路由</strong></td><td><code>src/app/main/simulation-workflow/execution.ts</code><br><code>src/engine/engines.ts</code><br><code>src/engine/solver.ts</code></td><td>prepareInitialization 在输入摘要封存和 startRun 之前。</td></tr>
+<tr><td><span class="id">A03</span><strong>CAD、网格与本地执行</strong></td><td><code>src/engine/cad/worker.ts</code><br><code>src/engine/cad/worker.py</code><br><code>src/engine/local-engine.ts</code><br><code>src/engine/calculix/engine.ts</code></td><td>CAD worker 与数值求解为独立进程；参数化几何还存在 blockMesh 分支。</td></tr>
+<tr><td><span class="id">A04</span><strong>云任务</strong></td><td><code>src/app/main/cloud-jobs/colab-backend.ts</code><br><code>src/app/main/simulation-workflow/cloud-jobs.ts</code><br><code>src/engine/cloud-handoff/export.ts</code></td><td>稳态 thermal / OpenFOAM；下载后在本地校验和导入。</td></tr>
+<tr><td><span class="id">T01</span><strong>拓扑研究入口</strong></td><td><code>src/agent/topology-tools.ts</code><br><code>src/engine/topology/case-input.ts</code><br><code>src/engine/topology/study-runner.ts</code></td><td>确认研究、冻结源输入、启动 Python supervisor；支持显式恢复。</td></tr>
+<tr><td><span class="id">T02</span><strong>二维优化与制造</strong></td><td><code>scripts/topology_loop.py</code><br><code>src/engine/topology/py/optimize.py</code><br><code>src/engine/topology/py/model2d.py</code></td><td>降维流热、离散伴随、MMA、制造约束、STEP 重建与回读。</td></tr>
+<tr><td><span class="id">T03</span><strong>独立三维验证</strong></td><td><code>src/agent/topology-validation-tools.ts</code><br><code>src/engine/topology/validation-runner.ts</code><br><code>src/engine/topology/validation-geometry.ts</code></td><td>原板与候选独立 Case；原板先验收，再检查候选；校准只取合格原板。</td></tr>
+<tr><td><span class="id">D01</span><strong>数值交换契约与归档</strong></td><td><code>src/engine/acceleration/contracts.ts</code><br><code>src/engine/acceleration/dataset.ts</code><br><code>src/engine/acceleration/foam-fields.ts</code><br><code>docs/data-contracts.md</code></td><td>身份、字段量纲、单元顺序、质量分级、不可变制品与训练划分。</td></tr>
+<tr><td><span class="id">D02</span><strong>网格与初场复用</strong></td><td><code>src/engine/acceleration/mesh-cache.ts</code><br><code>src/engine/acceleration/initialization.ts</code></td><td>网格复用独立于模型训练；历史/模型失败后恢复 fresh 并记录原因。</td></tr>
+<tr><td><span class="id">D03</span><strong>模型训练与推理</strong></td><td><code>src/engine/acceleration/model-client.ts</code><br><code>src/engine/acceleration/model-registry.ts</code><br><code>src/engine/acceleration/py/pod.py</code><br><code>src/engine/acceleration/py/neural_field.py</code></td><td>独立 Python 训练、留出验证、活动模型身份绑定与适用域检查。</td></tr>
+<tr><td><span class="id">D04</span><strong>外部服务与性能证据</strong></td><td><code>src/engine/acceleration/py/physicsnemo_service.py</code><br><code>src/engine/acceleration/benchmark.ts</code><br><code>docs/acceleration-models.md</code></td><td>PhysicsNeMo 为外部 provider；收益由全流程成对运行验收。</td></tr>
+<tr><td><span class="id">V01</span><strong>发行与验收记录</strong></td><td><code>docs/RELEASE_P0_P3.md</code><br><code>qa/acceptance.json</code><br><code>src/engine/topology/README-validation.md</code></td><td>结构核对不等于在本次绘图中重新运行工业 3D 或 GPU 验证。</td></tr></tbody></table></div>
+<p class="scope">本图基于已交付的 <strong>0.2.0-rc.1</strong> 分发包，而非重新读取线上运行实例。它记录代码中的实现与接入位置，不将工业冷板性能、通用三维伴随拓扑能力或未实测的 GPU 路径标为已验证。</p>
+</section>
+
+<footer><p><strong>绘图依据：</strong><code>cathrynlavery/diagram-design</code> 的 Architecture 规范、HTML 模板及校验脚本；项目地址 <code>https://github.com/cathrynlavery/diagram-design</code>，固定提交 <code>8a6398c954b6</code>。采用 ThermalSim 源码中的配色，自定义本地 CJK 字体栈；无外部字体、脚本或图片依赖。</p>
+<p><strong>绘图选择：</strong>Architecture · 1280×720 · presentation 字级 · 静态完整内容。小屏幕可在每张图内横向滚动；HTML 可直接编辑，浏览器打印时缩放完整画布。</p>
+<p class="fingerprint">SOURCE ARCHIVE SHA-256 · e6dcb62bb5f700370b9d3f31320ea0635fdb8f439c6b5c120b80c92a35b201d3</p>
+<p class="status">离线内容检查通过 · 几何检查 0 项问题 · SVG 逐图复核</p>
+<p>预览使用 SVG 栅格渲染完成视觉检查；本次未进行浏览器实测。字体来自本机，跨设备可能发生字形替换。</p>
+<p>图形模板遵循 MIT License，Copyright © 2025 Cathryn Lavery。许可全文保留在本文件源代码中。</p>
+</footer>
+</main>
+<!-- Verified source file SHA-256 ledger: {&quot;docs/RELEASE_P0_P3.md&quot;: &quot;5de12ce9888408dfca8b2ac41f40721009d1ba825f965289243c45f9309b05a3&quot;, &quot;docs/acceleration-models.md&quot;: &quot;faff0f8ffe417ea70872e172d9e5d0fa7f4de73ebfb6ff7786a6a3a1034fa905&quot;, &quot;docs/data-contracts.md&quot;: &quot;79cdd5be2f45003da6f35049814fa7eb2468b42f7c3fc210c342eef9d289960d&quot;, &quot;qa/acceptance.json&quot;: &quot;1fcacf864fdf11192ca1fb301fa5fafa08d036a43ae7517b9b1541e1b3a89998&quot;, &quot;scripts/topology_loop.py&quot;: &quot;8f03a28b8d62b51681215a15c8c62393c9794c790243202206fe1ffe1ad12f2b&quot;, &quot;src/agent/session.ts&quot;: &quot;10443b003730070c687216d285920677033a4e9702567a8750a3714ed5c2e9d0&quot;, &quot;src/agent/topology-tools.ts&quot;: &quot;673149a5f19f2107e462e8ba27ea5bc7469bff28f83f08f10136662cf13dfff1&quot;, &quot;src/agent/topology-validation-tools.ts&quot;: &quot;7445f2af72e46ff211b0c3953c266f80795d3a28ca60931109630fef8632328b&quot;, &quot;src/app/main/cloud-jobs/colab-backend.ts&quot;: &quot;b23ab8c60ba57d215b9c1288a737ca9fa581617f220fb2cbdfc2bb61d9f893ac&quot;, &quot;src/app/main/main.ts&quot;: &quot;18ee5b151fcc8dd651dd3f0ff22a5ca5f26d9b8a968f505a48d99e63868718f7&quot;, &quot;src/app/main/simulation-workflow/cloud-jobs.ts&quot;: &quot;2dc61cc0ed5ef331dda7c53c5a36869819d3f72a74dc14abdcbb1643bfb98d79&quot;, &quot;src/app/main/simulation-workflow/execution.ts&quot;: &quot;5730719b409b5448b3cb352b5578d579032641790acbc9bb415e046e0eab8755&quot;, &quot;src/app/preload/preload.ts&quot;: &quot;6c3c56f648e91dcdfe375ba278221ed0e3f5791e9985485ebd1cb47559aba91a&quot;, &quot;src/app/renderer/workspace/useWorkspaceSession.ts&quot;: &quot;c416a462578e3db4a6c9fb039625cf9ae76f89cb1c429d5f93f5d29d95c91a26&quot;, &quot;src/engine/acceleration/benchmark.ts&quot;: &quot;16d83a0a7ddef9a40353be6c806e508964a3171b3b4d14a44fd5d152513922f9&quot;, &quot;src/engine/acceleration/contracts.ts&quot;: &quot;4535726939860368ebe27db6799054b1b5b82012a0f1fd4492ca72ff83e90435&quot;, &quot;src/engine/acceleration/dataset.ts&quot;: &quot;f113a695c3e4086f53145f2bd47356e434927bddc35cdb16479595594a13867e&quot;, &quot;src/engine/acceleration/foam-fields.ts&quot;: &quot;adbb99dd2e79f8853402680f51f074391e8e5e7c9d9de9c4b92ca66ba2fd400b&quot;, &quot;src/engine/acceleration/initialization.ts&quot;: &quot;7a11bb1707d90bc902bcea2f897a04856daf4d27be1052de58a1279ad768c670&quot;, &quot;src/engine/acceleration/mesh-cache.ts&quot;: &quot;e5e9be3cd86ecb2865298c3e93ab1f562b681034982b651dab3c020db67348a7&quot;, &quot;src/engine/acceleration/model-client.ts&quot;: &quot;2cbd80d5dab0dbd64856b272d1d34044a369278f651578e9906619771f27e214&quot;, &quot;src/engine/acceleration/model-registry.ts&quot;: &quot;6f6000decf3a326a19d8b1aad9112a0d3f9520db24b93b955baa5a072fb4f9f8&quot;, &quot;src/engine/acceleration/py/neural_field.py&quot;: &quot;d42b1d7eb33e9e1bf75aff8c029d9c478697e50c60d8efd925a745a9ac07d66f&quot;, &quot;src/engine/acceleration/py/physicsnemo_service.py&quot;: &quot;8dd74f7729536ef9cd9795895e77357374a795cda7422024103086e70ede71ec&quot;, &quot;src/engine/acceleration/py/pod.py&quot;: &quot;db0e8082a48b7a9f1f8e44f665822ae70da42a5093557db6dd7c22803c410d6b&quot;, &quot;src/engine/cad/worker.py&quot;: &quot;f7af7724d53e81820bc53d9323c50bedc5cb5d812cc5c93896d8686f1fe243c7&quot;, &quot;src/engine/cad/worker.ts&quot;: &quot;7100b784835bd58d0ea424b456bb3db13aff9c9d6e36c26e23196c5eda2496ff&quot;, &quot;src/engine/calculix/engine.ts&quot;: &quot;25e2822fda904e1a32c3d37b89721fd90da824dedd0843f6a5d442ea5bbe46ff&quot;, &quot;src/engine/cloud-handoff/export.ts&quot;: &quot;99e55790f7aa6d35839f703726197b99d8100e5b152a31647b42f929c601ba2c&quot;, &quot;src/engine/engines.ts&quot;: &quot;f88c4511cbd773137b0f5092bdf9123b801764f93c2d85ca5c9f8f45dd1e38d8&quot;, &quot;src/engine/local-engine.ts&quot;: &quot;1c4d00a3afd0ea474af484100ee032d6c3e8ab93bceef0fb89ecace88248d363&quot;, &quot;src/engine/solver.ts&quot;: &quot;2e26190e1e25188a19370ce99f403ea074af08f7eddf09b9a3a13e5dffc7d3dd&quot;, &quot;src/engine/topology/README-validation.md&quot;: &quot;9592675ff54a34b89e2b67e65a17d6444225a2e1fed45e6bab2a45972590412b&quot;, &quot;src/engine/topology/case-input.ts&quot;: &quot;8fe964add3fc2de502bd0faa4da741a7b35fbc28626f0db714cb67069c3c1ce7&quot;, &quot;src/engine/topology/py/model2d.py&quot;: &quot;d4d3487e171301a674f6020881d0daaef273b07584bc55973260b49061036e4c&quot;, &quot;src/engine/topology/py/optimize.py&quot;: &quot;16f5c520843d73ce5536981f6b339b802ee5ba5abc0fe8264268424bded7c265&quot;, &quot;src/engine/topology/study-runner.ts&quot;: &quot;f8670222a1cb8bfbcd5e9d6986960ce74d72608d2c0c975f8185969edf128159&quot;, &quot;src/engine/topology/validation-geometry.ts&quot;: &quot;b6736ad88ad018fa838a7fa2f2494c71f0fe977deed5a3296da459c488914593&quot;, &quot;src/engine/topology/validation-runner.ts&quot;: &quot;198001d389e015eb6b01c5099c5461e45882075a54f6a936c39b78d8cf8c19e6&quot;} -->
+</body>
+</html>

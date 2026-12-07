@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { checkViewerContext } from "./check-viewer-context.mjs";
+import { checkNativeModelReview } from "./check-native-model-review.mjs";
+import { chooseOption } from "./select.mjs";
+export async function checkModelReview(page, capture, record, fixture) {
+	if (fixture.nativeDomainPreview) return checkNativeModelReview(page, capture, record, fixture);
+	const trigger = (payload) => page.evaluate(payload => window.__thermalQA.trigger("set-workflow", payload), payload);
+	const { project, taskId } = await page.evaluate(() => window.thermal.status());
+	const sha256 = "a".repeat(64), identity = "review-fixture";
+	const model = { id: "review-step",name:"review.step",file:"cad/review.step",sha256,role:"setup" };
+	const view = { draft:{taskId,revision:1,fields:[]},models:[],setupProblems:[],previewModels:[model],
+		modelReview:{identity,geometryFile:model.file,sourceSha256:sha256,previewIdentity:"native-domains",previewAvailable:true,
+			steps:["inspection","domains","ports","interfaces","mesh"].map(step=>({step,status:step === "mesh" ? "blocked" : "pending",message:step === "mesh" ? "Generate and strictly check the mesh before acceptance." : "Review the source-bound model evidence."}))},
+		reviewSpec:{geometry:{kind:"cad",file:model.file,bodies:[],units:"mm",unitsConfirmedByUser:true},materials:{al:{kind:"solid"},water:{kind:"fluid"}},heatSources:[],boundaries:[],assumptions:[],mesh:{mesher:"gmsh",resolution:"medium",maxCells:10000}},
+		modelWindow:{scope:{project,taskId},source:{file:model.file,sha256,revision:1},preview:model,
+			mesh:{identity:"b".repeat(64),status:"unmeshed",message:"No volume mesh generated."},
+			cad:[{id:"native-overlap",message:"Native overlap: plate and coolant",bodyIndices:[0,1],detail:"Source-native test finding."}]} };
+	await trigger(view);
+	await page.getByRole("button", { name: "Current step", exact: true }).click();
+	const panel = page.getByRole("region",{name:"Model operation review"});
+	await panel.waitFor();
+	await panel.getByRole("button",{name:"Native overlap: plate and coolant",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="native-overlap"]').waitFor();
+	const parts = page.getByRole("region", { name: "Model parts", exact: true });
+	const hideAll = parts.getByRole("button", { name: "Hide all", exact: true });
+	await hideAll.waitFor();
+	const unobstructed = await hideAll.evaluate(button => {
+		const { left, top, width, height } = button.getBoundingClientRect();
+		return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	});
+	assert.equal(unobstructed, true, "Review must leave the parts controls reachable.");
+	await hideAll.click();
+	await page.getByText("No visible parts. Use Show all in Parts to restore them.", { exact: true }).waitFor();
+	await parts.getByRole("button", { name: "Show all", exact: true }).click();
+	assert.equal(await page.getByText("No visible parts. Use Show all in Parts to restore them.", { exact: true }).count(), 0);
+	await capture("model-review-1-inspection.png");
+	await panel.getByRole("button",{name:"Confirm Geometry inspection",exact:true}).click();
+	await panel.getByText("This step is confirmed. Review it again after the model or settings change.",{exact:true}).waitFor();
+	assert.equal((await page.evaluate(()=>window.__thermalQA.calls())).filter(call=>call.name==="simulationWorkflowAction" && call.args[1].kind==="model-review-confirm").length,1);
+	record("right-side inspection focuses source findings and shares one native confirmation action");
+	await panel.getByRole("button",{name:/Domains and materials/}).click();
+	await panel.getByRole("button",{name:"Preview native domains",exact:true}).click();
+	await page.locator('.viewer[data-domain-preview="native-domains"]').waitFor();
+	await panel.getByRole("button",{name:"Plate · solid",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="plate"]').waitFor();
+	await panel.getByLabel("Domain clipping axis").selectOption("x");
+	await page.locator('.viewer[data-domain-clipping="x"]').waitFor();
+	await panel.getByLabel("Domain clipping axis").selectOption("none");
+	await capture("model-review-2-domains.png");
+	await panel.getByRole("button",{name:"Confirm Domains and materials",exact:true}).click();
+	await panel.getByRole("button",{name:/Inlets and outlets/}).click();
+	await panel.getByRole("button",{name:"inlet · inlet",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="coolant/inlet"]').waitFor();
+	await capture("model-review-3-ports.png");
+	await panel.getByRole("button",{name:/Contact interfaces/}).click();
+	await panel.getByRole("button",{name:"plate ↔ coolant",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="plate-coolant"]').waitFor();
+	await capture("model-review-3-interface.png");
+	record("native surface domain, inlet and interface focus, clipping, and independent domain confirmation render in Electron");
+	await panel.getByRole("button",{name:/Mesh review/}).click();
+	assert.equal(await panel.getByRole("button",{name:"Accept checked mesh",exact:true}).count(),0);
+	await capture("model-review-4-mesh-gate.png");
+	await panel.getByRole("button",{name:/Inlets and outlets/}).click();
+	await panel.getByRole("button",{name:"Swap inlet and outlet",exact:true}).click();
+	await page.locator('.model-operation-review[data-review-identity="review-fixture-edit"]').waitFor();
+	const portEdit = (await page.evaluate(()=>window.__thermalQA.calls())).find(call=>call.name==="simulationWorkflowAction" && call.args[1].kind==="model-review-edit").args[1].edit;
+	assert.deepEqual(portEdit,{kind:"swap-ports",first:"inlet",second:"outlet"});
+	assert.equal(await page.locator('.viewer[data-domain-preview]').count(),0);
+	record("port edits use the existing action channel and invalidate stale domain previews; unchecked mesh has no acceptance control");
+	const meshView = structuredClone(view);
+	meshView.modelReview.identity = "mesh-review-fixture";
+	meshView.modelReview.steps.forEach(row => { row.status = row.step === "mesh" ? "blocked" : "confirmed"; });
+	meshView.setup = { hash: "c".repeat(64), spec: meshView.reviewSpec };
+	meshView.preparation = { id:"prep",stage:"mesh_repair_review",setupFingerprint:meshView.setup.hash,sourceFile:model.file,sourceSha256:sha256,message:"Native diagnostic bounds require a reviewed sizing adjustment.",
+		meshRepair:{id:"repair-1",failedAttemptId:"failed-attempt",sizing:{zones:[]},preview:{targets:[{region:"plate",setName:"badCells",kind:"cell",count:3,boundsMm:{min:[0,0,0],max:[1,1,1]}}],parameters:[{path:"/mesh/refinementZones/0/cellSizeMm",from:3,to:1,min:.5,max:2,unit:"mm"}],resourceCheck:"required-before-generation",originalRetained:true}} };
+	await trigger(meshView);
+	await page.locator('.model-operation-review[data-review-identity="mesh-review-fixture"]').waitFor();
+	await panel.getByRole("button",{name:/Mesh review/}).click();
+	await panel.getByRole("button",{name:"Locate plate · badCells",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="repair-1/0"]').waitFor();
+	await panel.getByLabel("Local mesh sizing scale").fill("1.2");
+	await capture("model-review-4-adjustment.png");
+	await panel.getByRole("button",{name:"Approve adjustment and remesh once",exact:true}).click();
+	await page.waitForFunction(()=>window.__thermalQA.calls().then(calls=>calls.some(call=>call.name==="simulationWorkflowAction" && call.args[1].kind==="case-preparation-approve-mesh" && call.args[1].sizingScale===1.2)));
+	const before={cells:100,regions:[{name:"plate",kind:"solid",cells:100}],checkMeshPassed:false,problems:["bad cells"],quality:{mode:"strict",passed:false,exitCode:0,regions:[{name:"plate",status:"failed",cells:100,failedChecks:2,findings:["bad cells"],metrics:{maxNonOrthogonalityDeg:78}}],problems:["bad cells"]},conformalInterfaces:[]};
+	const after={...before,cells:140,checkMeshPassed:true,problems:[],quality:{...before.quality,passed:true,regions:[{name:"plate",status:"passed",cells:140,findings:[],metrics:{maxNonOrthogonalityDeg:42}}],problems:[]}};
+	meshView.preparation={...meshView.preparation,stage:"mesh_ready",meshComparison:{failedAttemptId:"failed-attempt",retryAttemptId:"retry",before,after,outcome:"passed",rollback:{specHash:meshView.setup.hash,mesh:meshView.reviewSpec.mesh},appliedSizingScale:1.2}};
+	meshView.execution={stage:"mesh_ready",attemptId:"retry",fingerprint:meshView.setup.hash,message:"Synthetic checked mesh for UI acceptance seam",mesh:after};
+	meshView.modelReview.steps.find(row=>row.step==="mesh").status="pending";
+	await trigger(meshView);
+	await panel.getByText("Remesh quality comparison",{exact:true}).waitFor();
+	assert.equal(await panel.getByLabel("Local mesh sizing scale").isDisabled(),true);
+	assert.equal(await panel.getByLabel("Local mesh sizing scale").inputValue(),"1.2");
+	await capture("model-review-4-comparison.png");
+	await panel.getByRole("button",{name:"Accept checked mesh",exact:true}).click();
+	await panel.getByText("This step is confirmed. Review it again after the model or settings change.",{exact:true}).waitFor();
+	const approvals=(await page.evaluate(()=>window.__thermalQA.calls())).filter(call=>call.name==="simulationWorkflowAction");
+	assert.equal(approvals.filter(call=>call.args[1].kind==="case-preparation-approve-mesh").length,1);
+	assert.equal(approvals.filter(call=>call.args[1].kind==="start").length,0);
+	record("right mesh review focuses diagnostic bounds, approves one sizing adjustment, persists its scale, compares strict quality and independently accepts without starting solver");
+	const blockedView = structuredClone(view);
+	blockedView.modelReview.identity="blocked-native-review";
+	blockedView.modelReview.steps.find(row=>row.step==="inspection").status="blocked";
+	blockedView.modelReview.steps.find(row=>row.step==="inspection").canAcknowledge=true;
+	await trigger(blockedView);
+	await page.locator('.model-operation-review[data-review-identity="blocked-native-review"]').waitFor();
+	await panel.getByRole("button",{name:"Acknowledge reviewed issues",exact:true}).click();
+	await panel.getByText("Issues acknowledged. Geometry defects remain unresolved and continue to block subsequent actions.",{exact:true}).waitFor();
+	assert.equal(await panel.getByRole("button",{name:/Geometry inspection/}).getByLabel("blocked").count(),1);
+	record("acknowledging native inspection findings preserves the blocked gate");
+
+	const domainBlocked = structuredClone(view);
+	domainBlocked.previewModels.push({id:"alternate-step",name:"other-model.step",file:"cad/other-model.step",role:"attachment",sha256:"e".repeat(64)});
+	domainBlocked.setup = { hash: "d".repeat(64), spec: domainBlocked.reviewSpec };
+	domainBlocked.modelReview.identity = "unclosed-patch";
+	domainBlocked.modelReview.previewIdentity = "unclosed-patch-domains";
+	domainBlocked.modelReview.steps[0].status = "confirmed";
+	domainBlocked.modelReview.steps[1] = { step:"domains", status:"blocked", message:"A finite repair does not enclose the overlap." };
+	domainBlocked.modelReview.domainFailure = {
+		phase:"owned-patch-graft", message:"A finite repair does not enclose the overlap.",
+		ownedPatches:{ stoppedAtCoverage:true, coverage:"open-components-remain", sourceBodyCount:29, sourceExact:"not-run", candidateExact:"not-run", finalSeamFailureCount:0,
+			patches:[{ regions:["housing","cover"], componentEnclosed:false, boundsMm:[0,0,0,4,5,6], seamChecks:150 }] },
+	};
+	domainBlocked.reviewMesh = { phase:"stale", label:"Review grid stale", detail:"The selected grid belongs to an earlier setup.", evidence:[] };
+	domainBlocked.currentReviewGrid = { status:"stale", message:domainBlocked.reviewMesh.detail, selection:{ cells:300, regions:["housing","cover","air"] } };
+	domainBlocked.stages = { current:"mesh", stages:[{ id:"mesh", label:"Mesh", status:"blocked", detail:"Check domains first.", evidence:[] }] };
+	await trigger(domainBlocked);
+	await page.getByRole("button",{name:"Review simulation setup",exact:true}).click();
+	const setup = page.locator("#assistant-setup");
+	const meshStatus = setup.getByRole("group",{name:"Mesh status",exact:true});
+	await meshStatus.getByText("Review grid · stale · 300 cells · 3 regions",{exact:true}).waitFor();
+	await meshStatus.getByText("Engineering mesh · Blocked by computational domains",{exact:true}).waitFor();
+	assert.equal(await setup.getByRole("button",{name:"Confirm setup and prepare mesh",exact:true}).isDisabled(),true);
+	await chooseOption(setup.getByRole("combobox",{name:"STEP preview",exact:true}), {label:"Sent STEP · other-model.step"});
+	await page.getByRole("heading",{name:"other-model.step",exact:true}).waitFor();
+	const beforeDomainActions = (await page.evaluate(()=>window.__thermalQA.calls())).length;
+	await setup.getByRole("button",{name:"Open domains and materials in preview",exact:true}).click();
+	await page.locator('.model-operation-review[data-review-step="domains"]').waitFor();
+	await panel.getByText("Overlap extends outside the selected repairs.",{exact:true}).waitFor();
+	assert.equal(await panel.getByText("0 final seam checks failed.",{exact:false}).count(),0);
+	await panel.getByRole("button",{name:"Locate open repair bounds in STEP",exact:true}).click();
+	await page.locator('.viewer[data-model-window-focus="owned-patch-0"]').waitFor();
+	await page.getByRole("heading",{name:"review.step",exact:true}).waitFor();
+	assert.equal((await page.evaluate(()=>window.__thermalQA.calls())).slice(beforeDomainActions).filter(call=>call.name==="previewWorkflowDomains").length,0);
+	await capture("model-review-domain-overlap-blocker.png");
+	await page.evaluate(()=>window.__thermalQA.setFailure("domains:hold"));
+	await panel.getByRole("button",{name:"Run full assembly diagnostics",exact:true}).click();
+	await panel.getByRole("button",{name:"Cancel domain preview",exact:true}).click();
+	await panel.getByRole("button",{name:"Rerun native domain check",exact:true}).waitFor();
+	await page.evaluate(()=>window.__thermalQA.trigger("release-model-window-view","domains:unclosed-patch-domains"));
+	await page.evaluate(()=>window.__thermalQA.setFailure(""));
+	await page.waitForFunction(offset=>window.__thermalQA.calls().then(calls=>calls.slice(offset).some(call=>call.name==="cancelWorkflowDomainPreview")),beforeDomainActions);
+	const domainActions = (await page.evaluate(()=>window.__thermalQA.calls())).slice(beforeDomainActions);
+	assert.equal(domainActions.find(call=>call.name==="previewWorkflowDomains").args[2],"full");
+	assert.ok(domainActions.every(call=>call.name!=="simulationWorkflowAction"));
+	assert.equal(await page.locator('.viewer[data-domain-preview="unclosed-patch-domains"]').count(),0);
+	record("mesh approval links to the current overlap bounds without a native rerun, labels an outdated review grid separately, and supports cancellable full diagnostics");
+	await page.getByRole("button",{name:"Chat",exact:true}).click();
+	await checkViewerContext(page, capture, record, view);
+}

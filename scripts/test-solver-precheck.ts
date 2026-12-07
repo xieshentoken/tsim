@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { solverPrecheck } from "../src/engine/solver-precheck.ts";
+import { LocalEngine } from "../src/engine/local-engine.ts";
+import { writeSolverPrecheckFixture } from "./lib/solver-precheck-fixture.ts";
+import { caseInputsHash } from "../src/app/main/simulation-workflow/execution-store.ts";
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), "thermal-precheck-")));
+const pristine = join(root, "pristine");
+const spec = JSON.parse(readFileSync(new URL("../tutorials/02-heated-plate/spec.json", import.meta.url), "utf8"));
+const regions = [{ name: "plate", kind: "solid", cells: 1 }, { name: "air", kind: "fluid", cells: 1 }];
+const meta = { spec, cores: 1, plan: { mesher: "blockMesh", regions, interfaces: [["plate", "air"]], patchTypes: {}, cells: 2 } };
+mkdirSync(join(pristine, ".thermal"), { recursive: true });
+writeFileSync(join(pristine, ".thermal/case.json"), JSON.stringify(meta));
+writeSolverPrecheckFixture(pristine);
+const clone = (name: string) => { const path = join(root, name); cpSync(pristine, path, { recursive: true }); return path; };
+const replace = (dir: string, file: string, from: string | RegExp, to: string) => { const path = join(dir, file); writeFileSync(path, readFileSync(path, "utf8").replace(from, to)); };
+async function check(dir: string) {
+	const before = await caseInputsHash(dir), result = await solverPrecheck({ caseDir: dir });
+	assert.equal(await caseInputsHash(dir), before, "Precheck must not change any sealed Case inputs.");
+	assert.ok(result.issues.every(issue => !issue.evidence.includes(root)), "Findings expose Case-relative evidence.");
+	return result;
+}
+try {
+	assert.equal((await check(pristine)).passed, true);
+	const numeric = clone("native-numbers");
+	replace(numeric, "0/plate/T", "uniform 300", "uniform +.3E+3");
+	replace(numeric, "0/air/U", "uniform (0 0 0)", "nonuniform List<vector> 1 ((+.1 -.2E+1 3.))");
+	assert.equal((await check(numeric)).passed, true, "Native decimal/exponent scalar and vector forms are supported.");
+	const missing = clone("missing-temperature");
+	rmSync(join(missing, "0/plate/T"));
+	assert.ok((await check(missing)).issues.some(issue => issue.code === "field_missing" && issue.file === "0/plate/T" && issue.region === "plate"));
+	const coupling = clone("wrong-neighbour");
+	replace(coupling, "constant/plate/polyMesh/boundary", "samplePatch air_to_plate", "samplePatch air_to_typo");
+	assert.ok((await check(coupling)).issues.some(issue => issue.code === "coupling_reciprocal" && issue.patch === "plate_to_air"));
+	const fieldName = clone("field-mesh-disagreement");
+	replace(fieldName, "0/plate/T", "plate_to_air", "plate_to_typo");
+	assert.ok((await check(fieldName)).issues.some(issue => issue.code === "field_patch_missing" && issue.patch === "plate_to_air"));
+	const invalid = clone("invalid-numeric");
+	replace(invalid, "0/plate/T", "uniform 300", "uniform NaN");
+	assert.equal((await check(invalid)).passed, false);
+	const directive = clone("nonexecuting-dictionary");
+	replace(directive, "0/plate/T", "internalField", "#codeStream { code #{ deliberately_not_executed #}; }\ninternalField");
+	assert.equal((await check(directive)).passed, false);
+	const wrongRegion = clone("wrong-native-region");
+	replace(wrongRegion, "constant/regionProperties", "plate", "ghost");
+	assert.ok((await check(wrongRegion)).issues.some(issue => issue.code === "native_regions"));
+	const retainedTime = clone("retained-native-time");
+	replace(retainedTime, "system/controlDict", /startFrom\s+startTime/, "startFrom latestTime");
+	mkdirSync(join(retainedTime, "1e-05"));
+	assert.ok((await check(retainedTime)).issues.some(issue => issue.code === "start_time"));
+	const mpi = clone("mpi");
+	writeFileSync(join(mpi, ".thermal/case.json"), JSON.stringify({ ...meta, cores: 2, spec: { ...spec, execution: { cores: 4 } } }));
+	writeSolverPrecheckFixture(mpi);
+	const ready = await check(mpi);
+	assert.equal(ready.passed, true); assert.equal(ready.effectiveCores, 2); assert.equal(ready.requestedCores, 4);
+	assert.equal(ready.decomposition.state, "ready-to-decompose");
+	replace(mpi, "system/plate/decomposeParDict", "numberOfSubdomains 2", "numberOfSubdomains 3");
+	assert.ok((await check(mpi)).issues.some(issue => issue.code === "decomposition_count" && issue.file === "system/plate/decomposeParDict"));
+	replace(mpi, "system/plate/decomposeParDict", "numberOfSubdomains 3", "numberOfSubdomains 2");
+	mkdirSync(join(mpi, "processor0")); writeFileSync(join(mpi, "processor0/preserved"), "old partial mesh");
+	assert.equal((await check(mpi)).decomposition.state, "stale-partial");
+	assert.equal(readFileSync(join(mpi, "processor0/preserved"), "utf8"), "old partial mesh");
+	for (let index = 0; index < 2; index++) for (const region of regions) {
+		const mesh = join(mpi, `processor${index}/constant/${region.name}/polyMesh`); mkdirSync(mesh, { recursive: true });
+		for (const file of ["boundary", "points", "faces", "owner", "neighbour", "cellProcAddressing", "faceProcAddressing", "pointProcAddressing", "boundaryProcAddressing"]) writeFileSync(join(mesh, file), "Native presence fixture; regenerated on fresh launch.\n");
+		cpSync(join(mpi, `0/${region.name}`), join(mpi, `processor${index}/0/${region.name}`), { recursive: true });
+	}
+	assert.equal((await check(mpi)).decomposition.state, "retained-complete");
+	assert.equal((await solverPrecheck({ caseDir: mpi, decomposition: "retain" })).passed, true);
+	const serial = clone("serial-retain");
+	assert.equal((await solverPrecheck({ caseDir: serial, decomposition: "retain" })).passed, true);
+	const calculix = clone("calculix");
+	writeFileSync(join(calculix, ".thermal/case.json"), JSON.stringify({ solver: "calculix" }));
+	assert.equal((await solverPrecheck({ caseDir: calculix })).applicable, false);
+	let commands = 0;
+	const engine = new LocalEngine({ projectDir: root, runtime: { description: "No solver permitted", async run() { commands++; throw new Error("Forbidden runtime"); }, start() { commands++; throw new Error("Forbidden solver"); } } });
+	await assert.rejects(engine.startRun(missing), /precheck blocked.*0\/plate\/T/);
+	assert.equal(commands, 0);
+	console.log("PASS read-only solver precheck: native numeric formats, missing fields, field/mesh agreement, reciprocal coupling, requested/effective MPI counts, stale and complete decompositions, CalculiX isolation and native launch refusal");
+} finally { rmSync(root, { recursive: true, force: true }); }

@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import vtkPolyData from "@kitware/vtk.js/Common/DataModel/PolyData.js";
+import vtkMapper from "@kitware/vtk.js/Rendering/Core/Mapper.js";
+import { bindSurfaceScalars, thermalSurfaceScalars } from "../src/app/renderer/viewer/thermalSurfaceScalars.ts";
+import { createCheckpointContinuousLoader, type ContinuousSurfaceState } from "../src/app/renderer/viewer/checkpointContinuousLoader.ts";
+import type { SurfaceBundle, SurfacePatch } from "../src/engine/surfaces.ts";
+const patch: SurfacePatch = { region: "solid", regionKind: "solid", patch: "wall", role: "boundary",
+	positionsMm: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0), triangles: Uint32Array.of(0, 1, 2, 1, 3, 2),
+	temperatureC: Float32Array.of(20, 25, 30, 35), faceTemperatureC: Float32Array.of(10, 50), faceEdges: Uint32Array.of(5, 0, 1, 3, 2, 0) };
+assert.equal(thermalSurfaceScalars(patch, false).values, patch.temperatureC);
+assert.equal(thermalSurfaceScalars(patch, true).values, patch.faceTemperatureC);
+assert.equal(thermalSurfaceScalars(patch, true).association, "cell");
+assert.equal(thermalSurfaceScalars({ ...patch, faceTemperatureC: undefined }, true).association, "point");
+assert.equal(thermalSurfaceScalars({ ...patch, faceTemperatureC: Float32Array.of(10) }, true).association, "point");
+const resources: Array<{ delete(): void; isDeleted?(): boolean }> = [];
+const own = <T extends {delete(): void}>(value: T): T => { resources.push(value); return value; };
+try {
+	const poly = own(vtkPolyData.newInstance()), mapper = own(vtkMapper.newInstance());
+	mapper.setInputData(poly);
+	bindSurfaceScalars(poly, mapper, own, "T", thermalSurfaceScalars(patch, true));
+	assert.equal(poly.getCellData().getScalars().getData(), patch.faceTemperatureC);
+	const cellMode = mapper.getScalarMode();
+	assert.equal(mapper.getInterpolateScalarsBeforeMapping(), false, "Native face values must remain constant per rendered triangle.");
+	bindSurfaceScalars(poly, mapper, own, "T", thermalSurfaceScalars(patch, false));
+	assert.equal(poly.getPointData().getScalars().getData(), patch.temperatureC);
+	assert.notEqual(mapper.getScalarMode(), cellMode);
+	assert.equal(mapper.getInterpolateScalarsBeforeMapping(), true);
+} finally { for (const resource of resources.reverse()) if (!resource.isDeleted?.()) resource.delete(); }
+const scope = { project: "a", taskId: "task" };
+const bundle: SurfaceBundle = { time: "25", twoD: false, rangeC: [20, 35], patches: [patch] };
+const waits = new Map<string, { resolve(value: SurfaceBundle): void; reject(error: Error): void }>();
+let reads = 0;
+const states: ContinuousSurfaceState[] = [];
+const loader = createCheckpointContinuousLoader((_scope, id) => {
+	reads++;
+	return new Promise((resolve, reject) => waits.set(id, { resolve, reject }));
+}, state => states.push(state));
+const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+loader.activate(scope, "first");
+const first = loader.load(scope, "first");
+assert.equal(loader.load(scope, "first"), first, "Repeated selection deduplicates the in-flight native topology request.");
+await settle(); assert.equal(reads, 1);
+waits.get("first")!.resolve(bundle); await first;
+assert.equal(states.at(-1)?.bundle, bundle);
+await loader.load(scope, "first"); assert.equal(reads, 1, "Switching back and forth reuses only the current checkpoint cache.");
+const late = loader.load(scope, "late"); await settle();
+const current = loader.load(scope, "current"); await settle();
+waits.get("current")!.reject(new Error("native field is unreadable")); await current;
+assert.equal(states.at(-1)?.phase, "error");
+waits.get("late")!.resolve(bundle); await late;
+assert.equal(states.at(-1)?.phase, "error", "A late previous checkpoint cannot overwrite current navigation or its error.");
+const retry = loader.load(scope, "current"); await settle();
+waits.get("current")!.resolve(bundle); await retry;
+assert.equal(states.at(-1)?.phase, "ready");
+const reopened = loader.load(scope, "first"); await settle();
+assert.equal(reads, 5, "The earlier checkpoint bundle was evicted, rather than retaining all visited topology.");
+loader.clear(); const before = states.length;
+waits.get("first")!.resolve(bundle); await reopened;
+assert.equal(states.length, before, "Completion after cleanup cannot publish retained geometry.");
+console.log("PASS native cell/nodal scalar binding, no invented face values, deduplicated current-only topology cache, retry, navigation and late cleanup");

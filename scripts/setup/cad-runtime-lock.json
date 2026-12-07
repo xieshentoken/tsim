@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "version": "8.0.1.1.0",
+  "python": [
+    3,
+    12
+  ],
+  "wheels": {
+    "darwin-arm64": {
+      "filename": "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_arm64.whl",
+      "url": "https://files.pythonhosted.org/packages/71/26/aaa584c0b1dd5d1dfc7e19d4327136884eccd59daa00aaae2ab991644a0c/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_arm64.whl",
+      "sha256": "b76212dcda2ea19a501b26225f5d36ae1a5eed35e594c2af948a534e7f82a908",
+      "bytes": 63094149
+    },
+    "linux-aarch64": {
+      "filename": "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "url": "https://files.pythonhosted.org/packages/3a/d4/9b46e1ece73a735a5648d9ed20206c66c49038f084ae8e077dd190a7aea1/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "sha256": "dd5e239d0ba0863e3a2ca8de71c563d3375f1c075e493eb7650609de22d85240",
+      "bytes": 61507700
+    },
+    "linux-x86_64": {
+      "filename": "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/33/07/ab496c866d8b3c94c4fe0f8c38dc4773a6dcc7f4826c680ac1cd7dba88b4/cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "sha256": "9df1e3700016bee819c0a8627880f37de47540eef63e8adb368f659a0fdeff78",
+      "bytes": 66825837
+    },
+    "proxy": {
+      "filename": "cadquery_ocp_proxy-8.0.1.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/13/5e/29c3d8c4b290dee82387468a33ac06c663518a167963cdb9ff48e6bbd8f9/cadquery_ocp_proxy-8.0.1.1.0-py3-none-any.whl",
+      "sha256": "98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd",
+      "bytes": 3250
+    }
+  }
+}

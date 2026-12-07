@@ -1,0 +1,543 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:thermalsim:numerical-snapshot-v1",
+  "title": "ThermalSim numerical-snapshot-v1",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "truth": {
+          "const": "full-order-openfoam"
+        },
+        "caseId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "specHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "meshHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "physicsSignature": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "geometrySignature": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+        },
+        "trajectoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+        },
+        "solverVersion": {
+          "type": "string"
+        },
+        "sourceSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "timeKind": {
+          "const": "steady"
+        },
+        "iteration": {
+          "type": "number",
+          "minimum": 0
+        },
+        "coordinateSystem": {
+          "const": "CAD-world-SI"
+        },
+        "exchangeVersion": {
+          "const": "thermalsim-fields-v1"
+        },
+        "caseInputsHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "physicalTime": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Legacy field: steady iteration/directory index; not seconds."
+        }
+      },
+      "required": [
+        "truth",
+        "caseId",
+        "runId",
+        "specHash",
+        "meshHash",
+        "physicsSignature",
+        "geometrySignature",
+        "familyId",
+        "trajectoryId",
+        "solverVersion",
+        "timeKind",
+        "iteration",
+        "coordinateSystem",
+        "exchangeVersion",
+        "caseInputsHash",
+        "physicalTime"
+      ],
+      "additionalProperties": false
+    },
+    "quality": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "eligibleForTraining": {
+          "type": "boolean"
+        },
+        "grade": {
+          "enum": [
+            "reference",
+            "warning",
+            "rejected"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "warning",
+                  "notApplicable"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "value": {
+                "type": "number"
+              },
+              "limit": {
+                "type": "number"
+              },
+              "unit": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "status",
+              "detail"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "eligibleForTraining",
+        "grade",
+        "checks",
+        "reasons"
+      ],
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 2000,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "kind": {
+            "enum": [
+              "solid",
+              "fluid"
+            ]
+          },
+          "cellCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "centersM": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3
+          },
+          "volumesM3": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 1
+          },
+          "fields": {
+            "type": "object",
+            "properties": {
+              "T": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[0 0 0 1 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "U": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 3
+                  },
+                  "dimensions": {
+                    "const": "[0 1 -1 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "p": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[1 -1 -2 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "p_rgh": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[1 -1 -2 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "h": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[0 2 -2 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "rho": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[1 -3 0 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "k": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[0 2 -2 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "omega": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[0 0 -1 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "nut": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[0 2 -1 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              },
+              "alphat": {
+                "type": "object",
+                "properties": {
+                  "components": {
+                    "const": 1
+                  },
+                  "dimensions": {
+                    "const": "[1 -1 -1 0 0 0 0]"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "components",
+                  "dimensions",
+                  "values"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "T"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "cellCount",
+          "centersM",
+          "volumesM3",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "costs": {
+      "type": "object",
+      "properties": {
+        "generateMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "meshMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "initializationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "solverMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "archiveMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "inferenceMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mappingMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "iterations": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "createdAt",
+    "provenance",
+    "quality",
+    "parameters",
+    "regions",
+    "costs"
+  ],
+  "additionalProperties": false
+}

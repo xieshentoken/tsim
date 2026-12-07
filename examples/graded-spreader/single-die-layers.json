@@ -1,0 +1,74 @@
+{
+  "title": "150 W single die · powder layers",
+  "material": {
+    "name": "diacu",
+    "matrix": {
+      "name": "copper (sintered matrix, assumed)",
+      "conductivityWPerMK": 390,
+      "ctePpmK": 17,
+      "bulkModulusGPa": 140,
+      "densityKgM3": 8960,
+      "specificHeatJPerKgK": 385
+    },
+    "filler": {
+      "name": "synthetic diamond particles (assumed)",
+      "conductivityWPerMK": 1800,
+      "ctePpmK": 1,
+      "bulkModulusGPa": 442,
+      "densityKgM3": 3520,
+      "specificHeatJPerKgK": 509
+    },
+    "particleDiameterUm": 100,
+    "interfaceConductanceWPerM2K": 50000000,
+    "phiMax": 0.7,
+    "points": []
+  },
+  "design": {
+    "name": "single-die-layers",
+    "plate": {
+      "lengthMm": 30,
+      "widthMm": 30,
+      "thicknessMm": 2
+    },
+    "dies": [
+      {
+        "id": "die1",
+        "powerW": 150,
+        "rectMm": [
+          12.5,
+          12.5,
+          17.5,
+          17.5
+        ]
+      }
+    ],
+    "cooling": [
+      {
+        "face": "bottom",
+        "hWPerM2K": 20000,
+        "ambientC": 25
+      }
+    ],
+    "law": "diacu",
+    "budget": {
+      "meanPhi": 0.2
+    },
+    "grades": [
+      0,
+      0.3,
+      0.5,
+      0.6,
+      0.7
+    ],
+    "layers": {
+      "thicknessesMm": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "maxStep": 0.3
+    },
+    "process": "layers"
+  }
+}

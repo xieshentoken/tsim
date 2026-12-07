@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "0.1",
+  "title": "Effective conductivity of BN/epoxy, 30 vol%",
+  "scale": "microstructure",
+  "runtime": {
+    "distribution": "esi",
+    "version": "v2512"
+  },
+  "geometry": {
+    "kind": "cad",
+    "file": "cad/rve-bn30.step",
+    "format": "step",
+    "units": "um",
+    "unitsConfirmedByUser": true,
+    "bodies": [
+      {
+        "id": "matrix",
+        "cadName": "EPOXY",
+        "role": "solid",
+        "material": "epoxy"
+      },
+      {
+        "id": "fillers",
+        "cadName": "BN_PLATELETS",
+        "role": "solid",
+        "material": "hbn"
+      }
+    ]
+  },
+  "materials": {
+    "epoxy": {
+      "kind": "solid",
+      "name": "Epoxy",
+      "densityKgPerM3": 1200,
+      "specificHeatJPerKgK": 1100,
+      "conductivity": {
+        "kind": "isotropic",
+        "wPerMK": 0.2
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "epoxy-generic"
+      }
+    },
+    "hbn": {
+      "kind": "solid",
+      "name": "Hexagonal BN platelet",
+      "densityKgPerM3": 2100,
+      "specificHeatJPerKgK": 800,
+      "conductivity": {
+        "kind": "orthotropic",
+        "inPlaneWPerMK": 300,
+        "throughPlaneWPerMK": 3,
+        "throughPlaneAxis": [
+          0,
+          0,
+          1
+        ]
+      },
+      "source": {
+        "kind": "library",
+        "libraryId": "hbn-platelet"
+      }
+    }
+  },
+  "heatSources": [],
+  "boundaries": [],
+  "interfaces": [
+    {
+      "between": [
+        "fillers",
+        "matrix"
+      ],
+      "resistance": {
+        "kind": "contactResistance",
+        "m2KPerW": 1e-08
+      }
+    }
+  ],
+  "physics": {
+    "time": {
+      "kind": "steady"
+    },
+    "flowRegime": "auto",
+    "gravity": {
+      "kind": "off"
+    },
+    "radiation": "none",
+    "initialTemperatureC": 25
+  },
+  "mesh": {
+    "mesher": "gmsh",
+    "resolution": "medium",
+    "maxCells": 2000000,
+    "boundaryLayers": false
+  },
+  "outputs": {
+    "metrics": [
+      "effectiveConductivity"
+    ],
+    "probes": []
+  },
+  "rve": {
+    "loadDirections": [
+      "x",
+      "y",
+      "z"
+    ],
+    "appliedDeltaTK": 1,
+    "exportAsMaterial": "BN/epoxy 30 vol% (RVE)"
+  },
+  "assumptions": [
+    {
+      "path": "/interfaces/0/resistance",
+      "source": "default",
+      "rationale": "Typical filler-matrix interface resistance from the literature; it strongly affects the result, so confirm or measure."
+    }
+  ]
+}

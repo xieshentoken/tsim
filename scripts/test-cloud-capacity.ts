@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readLocalCapacity } from "../src/app/main/cloud-jobs/local-capacity.ts";
+import { assessCloudCapacity } from "../src/app/shared/cloud-capacity.ts";
+import { cloudResourceUsage } from "../src/engine/cloud-handoff/resource-usage.ts";
+
+const GiB = 2 ** 30;
+const local = { availableRamBytes: 128 * 2 ** 20, freeDiskBytes: 2 * GiB, observedAt: new Date().toISOString() };
+const large = { cells: 10_000_000, cores: 2, local, targetMemoryGiB: 12.6, requestedMemoryGiB: 10, fullResultBytes: 3 * GiB };
+assert.deepEqual(assessCloudCapacity(large).stages.map(stage => stage.verdict), ["exceeds", "exceeds", "exceeds"]);
+const small = { cellBasis: "accepted" as const, cells: 3200, local, cores: 1, targetMemoryGiB: 12, requestedMemoryGiB: 1, previewPoints: 500 };
+assert.deepEqual(assessCloudCapacity(small).stages.map(stage => stage.verdict), ["within-estimate", "within-estimate", "unknown"]);
+assert.equal(assessCloudCapacity({ ...small, requestedMemoryGiB: 13 }).stages[1].verdict, "exceeds");
+assert.ok(assessCloudCapacity({}).stages.every(stage => stage.verdict === "unknown"));
+assert.ok(assessCloudCapacity({ cells: NaN, inputBytes: Infinity, cores: -2 }).stages.every(stage => stage.verdict === "unknown"));
+assert.equal(assessCloudCapacity({ ...small, cellBasis: "estimated" }).stages[0].verdict, "unknown");
+assert.equal(assessCloudCapacity({ ...small, cellBasis: "estimated", rectilinear: true }).stages[0].verdict, "exceeds");
+assert.equal(assessCloudCapacity({ ...small, cellBasis: "estimated", rectilinear: true, local: { ...local, availableRamBytes: GiB } }).stages[0].verdict, "within-estimate");
+assert.equal(assessCloudCapacity({ ...small, targetMemoryGiB: undefined }).stages[1].verdict, "unknown");
+assert.ok(readLocalCapacity(tmpdir()).freeDiskBytes! > 0);
+assert.equal(readLocalCapacity(join(tmpdir(), "absent-volume-" + process.pid)).freeDiskBytes, undefined);
+const usage = { version: 1, solverWallMs: 900, peakSampledSolverTreeRssBytes: null, rssSamples: 0, peakSampledWorkCaseAllocatedBytes: 4096, diskSamples: 1 };
+assert.ok(cloudResourceUsage.safeParse(usage).success);
+assert.equal(cloudResourceUsage.safeParse({ ...usage, rssSamples: 1 }).success, false);
+assert.equal(cloudResourceUsage.safeParse({ ...usage, solverWallMs: -1 }).success, false);
+console.log("Local mesh, remote solver, full return and bounded preview have separate capacity evidence; incompatible telemetry is rejected.");

@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { buildCase } from "../src/engine/templates/case.ts";
+import { buildSolverExport } from "../src/engine/export/solver-case.ts";
+import type { ExportFile } from "../src/engine/export/files.ts";
+
+const scratch = mkdtempSync(join(tmpdir(), "thermal-solver-export-"));
+const project = join(scratch, "project"), caseDir = join(project, "cases", "generated");
+const spec = JSON.parse(readFileSync("tutorials/02-heated-plate/spec.json", "utf8"));
+const build = buildCase(spec);
+const put = (rel: string, value: string) => { const path = join(caseDir, rel); mkdirSync(dirname(path), {recursive:true}); writeFileSync(path,value); };
+for (const [path, value] of Object.entries(build.files)) put(path,value);
+put(".thermal/case.json", JSON.stringify({spec,plan:build.plan,monitors:build.monitors,maxIterations:build.maxIterations}));
+put(".thermal/mesh.json", JSON.stringify({checkMeshPassed:true,regions:build.plan.regions.map(r=>({name:r.name,kind:r.kind,cells:r.cells}))}));
+const header = (object: string, cls: string, list: string) => `FoamFile\n{\nversion 2.0;\nformat ascii;\nclass ${cls};\nobject ${object};\n}\n${list}\n`;
+for (const region of build.plan.regions) {
+	const dir = `constant/${region.name}/polyMesh/`;
+	put(dir+"points",header("points","vectorField","8\n(\n(0 0 0)\n(1 0 0)\n(1 1 0)\n(0 1 0)\n(0 0 1)\n(1 0 1)\n(1 1 1)\n(0 1 1)\n)"));
+	put(dir+"faces",header("faces","faceList","6\n(\n4(0 1 2 3)\n4(4 5 6 7)\n4(0 1 5 4)\n4(1 2 6 5)\n4(2 3 7 6)\n4(3 0 4 7)\n)"));
+	put(dir+"owner",header("owner","labelList","6\n(\n0\n0\n0\n0\n0\n0\n)"));
+	put(dir+"neighbour",header("neighbour","labelList","0\n(\n)"));
+	put(dir+"boundary",header("boundary","polyBoundaryMesh","1\n(\nouter { type wall; nFaces 6; startFace 0; }\n)"));
+}
+cpSync(join(caseDir,"0.orig"),join(caseDir,"0"),{recursive:true});
+put("STOP","");put("processor0/100/private","not exportable");put("dynamicCode/libcustom.dylib","not exportable");
+const fingerprints = (dir: string): Record<string,string> => Object.fromEntries(readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?Object.entries(fingerprints(join(dir,e.name))).map(([p,h])=>[e.name+"/"+p,h]):[[e.name,createHash("sha256").update(readFileSync(join(dir,e.name))).digest("hex")]]));
+const before = fingerprints(caseDir);
+const make = (start: "fresh"|"resume" = "fresh", signal?:AbortSignal) => buildSolverExport({projectDir:project,caseDir,start,signal});
+let result = await make();
+assert.deepEqual(result.findings.filter(f=>f.level==="error"),[]);
+assert.ok(result.files.some(f=>f.path==="Allrun"&&f.executable));
+assert.ok(!result.files.some(f=>/STOP|processor|dynamicCode|\.thermal|0\.orig/.test(f.path)));
+for(const region of build.plan.regions)assert.ok(result.files.some(f=>f.path===`0/${region.name}/T`));
+assert.match(String(result.files.find(f=>f.path==="system/controlDict")!.content),/startFrom\s+startTime;/);
+assert.deepEqual(fingerprints(caseDir),before);
+console.log("ok generated-template fresh case maps initial fields and retains standard regional inputs without source writes or old machine outputs");
+
+cpSync(join(caseDir,"0.orig"),join(caseDir,"100"),{recursive:true});
+result=await make("resume");assert.deepEqual(result.findings.filter(f=>f.level==="error"),[]);
+assert.ok(result.files.some(f=>f.path===`100/${build.plan.regions[0].name}/T`));
+assert.ok(!result.files.some(f=>f.path.startsWith("0/")));
+assert.match(String(result.files.find(f=>f.path==="system/controlDict")!.content),/startFrom\s+latestTime;/);
+put("200/partial","FoamFile { format ascii; class dictionary; object partial; }");
+const partial=await make("resume");assert.ok(partial.findings.some(f=>f.level==="error"&&f.message.includes("200/")));
+rmSync(join(caseDir,"200"),{recursive:true});rmSync(join(caseDir,"100"),{recursive:true});
+assert.ok((await make("resume")).findings.some(f=>f.level==="error"&&f.message.includes("No positive serial")));
+console.log("ok resume requires the newest complete serial time and refuses processor-only or incomplete reconstruction without backtracking");
+
+const settings=readFileSync(join(caseDir,"system/fvSchemes"),"utf8");
+put("system/fvSchemes",settings+'\n#include "/outside/secret"\n');
+assert.ok((await make()).findings.some(f=>f.level==="error"&&f.message.includes("system/fvSchemes")));
+put("system/fvSchemes",settings+'\ncustom { libs ("libcustom.so"); }\n');
+assert.ok((await make()).findings.some(f=>f.level==="error"&&/library/.test(f.message)));
+put("system/fvSchemes",settings+'\ncustom { file "../outside"; }\n');
+assert.ok((await make()).findings.some(f=>f.level==="error"&&/external|escapes/.test(f.message)));
+put("system/fvSchemes",settings);
+put(".thermal/run.json",JSON.stringify({state:"running"}));assert.ok((await make()).findings.some(f=>f.level==="error"&&/must be stopped/.test(f.message)));
+rmSync(join(caseDir,".thermal/run.json"));
+const firstField=`0.orig/${build.plan.regions[0].name}/T`,field=readFileSync(join(caseDir,firstField),"utf8");
+put(firstField,field.replace(/format\s+ascii;/,"format binary;"));assert.ok((await make()).findings.some(f=>f.level==="error"&&/ASCII/.test(f.message)));
+put(firstField,field.slice(0,field.lastIndexOf("}")));assert.ok((await make()).findings.some(f=>f.level==="error"&&/incomplete/.test(f.message)));
+put(firstField,field);
+symlinkSync(join(scratch,"outside"),join(caseDir,"constant","linked"));
+await assert.rejects(make(),/linked path/);rmSync(join(caseDir,"constant","linked"));
+await assert.rejects(buildSolverExport({projectDir:project,caseDir:scratch,start:"fresh"}),/inside/);
+const cancelled=new AbortController();cancelled.abort(new Error("check cancelled"));await assert.rejects(make("fresh",cancelled.signal),/check cancelled/);
+console.log("ok concrete format, custom-library, external-include, active-run, truncation, binary, cancellation and path/symlink checks fail closed");
+
+const materialize=(files:ExportFile[],target:string)=>{for(const file of files){const path=join(target,file.path);mkdirSync(dirname(path),{recursive:true});if(file.source)copyFileSync(file.source,path);else writeFileSync(path,file.content!);if(file.executable)chmodSync(path,0o755);}};
+const exported=join(scratch,"exported-copy");result=await make();materialize(result.files,exported);
+execFileSync("/bin/bash",["-n",join(exported,"Allrun")]);
+const tools=join(scratch,"stub-tools");mkdirSync(tools);const log=join(scratch,"commands.log");
+for(const name of ["foamDictionary","foamListTimes","checkMesh","chtMultiRegionSimpleFoam","decomposePar","mpirun","reconstructPar"]){const path=join(tools,name);writeFileSync(path,`#!/bin/sh\nprintf '%s\\n' '${name}' "+ $*" >> "$TEST_COMMAND_LOG"\n`);chmodSync(path,0o755);}
+const env={...process.env,PATH:tools+":"+process.env.PATH,WM_PROJECT_VERSION:"v2512",TEST_COMMAND_LOG:log};
+execFileSync("/bin/bash",[join(exported,"Allrun")],{env});
+let calls=readFileSync(log,"utf8");assert.match(calls,/chtMultiRegionSimpleFoam/);assert.doesNotMatch(calls,/mpirun/);
+writeFileSync(log,"");execFileSync("/bin/bash",[join(exported,"Allrun")],{env:{...env,NP:"4",END_TIME:"8000"}});
+calls=readFileSync(log,"utf8");assert.match(calls,/decomposePar/);assert.match(calls,/-np 4/);assert.match(calls,/reconstructPar/);
+assert.throws(()=>execFileSync("/bin/bash",[join(exported,"Allrun")],{env:{...env,WM_PROJECT_VERSION:"12"},stdio:"pipe"}));
+assert.throws(()=>execFileSync("/bin/bash",[join(exported,"Allrun")],{env:{...env,NP:"2;touch invalid"},stdio:"pipe"}));
+assert.deepEqual(fingerprints(caseDir),before);
+console.log("ok executable Allrun validates version/parameters and directs serial/parallel actions solely at its exported copy (stub commands, no solver executed)");
+console.log(JSON.stringify({passed:true,evidence:scratch,sourceUnchanged:true,solverRuns:0,workerRuns:0}));

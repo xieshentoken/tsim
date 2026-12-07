@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { partitionFailureGuidance } from "../src/engine/cad/partition-failure-guidance.ts";
+import type { InspectedBody } from "../src/engine/cad/inspection-result.ts";
+import type { MeshPartitionEvidence } from "../src/engine/cad/mesh-partition-evidence.ts";
+const body = (index: number, minMm: [number,number,number], maxMm: [number,number,number]): InspectedBody => ({ index, cadName: `body${index}`, minMm, maxMm, volumeMm3: 100, thinnestMm: 1, boxShaped: true });
+const evidence: MeshPartitionEvidence = { schemaVersion:1,method:"occt-volume-fragment-lineage",volumeMeasurement:"occ-default-integration",inputSha256:"a".repeat(64),inputSizeBytes:100,stage:"fragment-lineage",sourceCount:3,fragmentCount:3,issueCount:1,omittedIssueCount:0,categoryCounts:{"source-volume-changed":1},unmeasured:[],issues:[{kind:"source-volume-changed",sourceIndex:0,sourceName:"body0",region:"metal",sourceVolumeMm3:100,partitionVolumeMm3:97,relativeDifference:.03,relativeTolerance:1e-5}] };
+const result = partitionFailureGuidance(evidence,[body(0,[0,0,0],[100,100,100]),body(1,[90,10,10],[110,90,90]),body(2,[200,200,200],[201,201,201])],[{index:1,region:"polymer"}]);
+assert.equal(result.length,1);assert.equal(result[0].volumeDifferenceMm3,-3);assert.equal(result[0].relativeDifference,-.03);
+assert.equal(result[0].neighbours.length,1);assert.equal(result[0].neighbours[0].region,"polymer");
+assert.equal(result[0].neighbours[0].windows.length,4);
+for(const window of result[0].neighbours[0].windows)assert.ok(window.minMm.every((value,i)=>window.maxMm[i]>value&&window.maxMm[i]-value<=50));
+assert.equal(result[0].neighbours[0].basis,"source-body-bounding-box-intersection");
+assert.deepEqual(partitionFailureGuidance(evidence,[{...body(0,[0,0,0],[1,1,1]),cadName:"different-source"}]),[]);
+console.log("PASS signed per-body loss, exact source identity, nearby-body scopes, 50 mm windows, and exclusion of distant bodies");

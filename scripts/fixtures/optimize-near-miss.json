@@ -1,0 +1,171 @@
+{
+ "goals": {
+  "objective": {
+   "quantity": "maxSurfaceC",
+   "sense": "minimize"
+  },
+  "limits": [
+   {
+    "quantity": "pressureDropPa",
+    "max": 200
+   }
+  ]
+ },
+ "variants": [
+  {
+   "label": "baseline: flow L/min 0.1, port \u00d8 mm 2",
+   "changes": [],
+   "state": "converged",
+   "verified": true,
+   "summary": {
+    "maxSurfaceC": 35.972,
+    "avgSurfaceC": 33.554,
+    "spreadK": 4.451,
+    "coolantRiseK": 2.746,
+    "pressureDropPa": 256.4,
+    "maxTemperatureC": 35.972,
+    "rJaKW": 0.5751
+   },
+   "point": {
+    "flow L/min": 0.1,
+    "port \u00d8 mm": 2
+   },
+   "hand": {
+    "values": {
+     "maxSurfaceC": 35.220301171257,
+     "avgSurfaceC": 33.20710586869363,
+     "coolantRiseK": 2.745524729249658,
+     "pressureDropPa": 262.5920914844932,
+     "maxTemperatureC": 35.220301171257
+    },
+    "ref": 25
+   }
+  },
+  {
+   "label": "flow L/min 0.1437, port \u00d8 mm 2.8",
+   "changes": [
+    {
+     "path": "/boundaries/1/condition/flow/litersPerMin",
+     "value": 0.14375
+    },
+    {
+     "path": "/fluidDomain/ports/0/diameterMm",
+     "value": 2.8
+    },
+    {
+     "path": "/fluidDomain/ports/1/diameterMm",
+     "value": 2.8
+    }
+   ],
+   "state": "converged",
+   "verified": true,
+   "summary": {
+    "maxSurfaceC": 34.434,
+    "avgSurfaceC": 32.264,
+    "spreadK": 4.005,
+    "coolantRiseK": 1.91,
+    "pressureDropPa": 171.3,
+    "maxTemperatureC": 34.434,
+    "rJaKW": 0.4945
+   },
+   "point": {
+    "flow L/min": 0.14375,
+    "port \u00d8 mm": 2.8
+   },
+   "hand": {
+    "values": {
+     "maxSurfaceC": 33.703998315506446,
+     "avgSurfaceC": 32.10860025435063,
+     "coolantRiseK": 1.9099302464345451,
+     "pressureDropPa": 158.49012828670536,
+     "maxTemperatureC": 33.703998315506446
+    },
+    "ref": 25
+   }
+  },
+  {
+   "label": "flow L/min 0.08125, port \u00d8 mm 2.45",
+   "changes": [
+    {
+     "path": "/boundaries/1/condition/flow/litersPerMin",
+     "value": 0.08125
+    },
+    {
+     "path": "/fluidDomain/ports/0/diameterMm",
+     "value": 2.45
+    },
+    {
+     "path": "/fluidDomain/ports/1/diameterMm",
+     "value": 2.45
+    }
+   ],
+   "state": "converged",
+   "verified": true,
+   "summary": {
+    "maxSurfaceC": 37.017,
+    "avgSurfaceC": 34.549,
+    "spreadK": 4.591,
+    "coolantRiseK": 3.379,
+    "pressureDropPa": 84.73,
+    "maxTemperatureC": 37.017,
+    "rJaKW": 0.6299
+   },
+   "point": {
+    "flow L/min": 0.08125,
+    "port \u00d8 mm": 2.45
+   },
+   "hand": {
+    "values": {
+     "maxSurfaceC": 36.29834353479008,
+     "avgSurfaceC": 33.96835691731329,
+     "coolantRiseK": 3.3791073590765026,
+     "pressureDropPa": 84.39478027383484,
+     "maxTemperatureC": 36.29834353479008
+    },
+    "ref": 25
+   }
+  },
+  {
+   "label": "flow L/min 0.156, port \u00d8 mm 2.8",
+   "changes": [
+    {
+     "path": "/boundaries/1/condition/flow/litersPerMin",
+     "value": 0.156027
+    },
+    {
+     "path": "/fluidDomain/ports/0/diameterMm",
+     "value": 2.8
+    },
+    {
+     "path": "/fluidDomain/ports/1/diameterMm",
+     "value": 2.8
+    }
+   ],
+   "state": "converged",
+   "verified": true,
+   "summary": {
+    "maxSurfaceC": 34.181,
+    "avgSurfaceC": 32.042,
+    "spreadK": 3.955,
+    "coolantRiseK": 1.76,
+    "pressureDropPa": 200.4,
+    "maxTemperatureC": 34.181,
+    "rJaKW": 0.4813
+   },
+   "point": {
+    "flow L/min": 0.156027,
+    "port \u00d8 mm": 2.8
+   },
+   "hand": {
+    "values": {
+     "maxSurfaceC": 33.41518156424741,
+     "avgSurfaceC": 31.89492502871048,
+     "coolantRiseK": 1.759647195196766,
+     "pressureDropPa": 185.35980131124685,
+     "maxTemperatureC": 33.41518156424741
+    },
+    "ref": 25
+   }
+  }
+ ]
+}
